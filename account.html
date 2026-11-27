@@ -28,6 +28,16 @@
   <h2>Discord linking</h2>
   <div id="discord-section">Loading…</div>
 
+  <h2>Change username</h2>
+  <div id="name-error" class="alert error hidden"></div>
+  <div id="name-success" class="alert success hidden"></div>
+  <p class="small-text" id="name-note">Your MWD, holdings and badges all stay with you. You need your PIN, and there's a waiting period between changes.</p>
+  <form class="stacked" id="name-form">
+    <label>New username (3 to 20 letters, numbers or _)<input type="text" id="new_username" maxlength="20" autocomplete="off" required></label>
+    <label>Your PIN<input type="password" id="name_pin" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label>
+    <button class="btn secondary" type="submit">Change username</button>
+  </form>
+
   <h2>Change PIN</h2>
   <div id="pin-error" class="alert error hidden"></div>
   <div id="pin-success" class="alert success hidden"></div>
@@ -93,6 +103,20 @@ async function unlinkDiscord() {
   await Api.post("/api/account/link-discord/unlink");
   loadDiscord();
 }
+
+document.getElementById("name-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById("name-error"), okEl = document.getElementById("name-success");
+  clearError(errEl); okEl.classList.add("hidden");
+  try {
+    const r = await Api.post("/api/auth/change-username", { current_pin: document.getElementById("name_pin").value.trim(), new_username: document.getElementById("new_username").value.trim() });
+    localStorage.setItem(Auth.USERNAME_KEY, r.username);
+    okEl.textContent = "Done! You're now " + r.username + ".";
+    okEl.classList.remove("hidden");
+    document.getElementById("name_pin").value = ""; document.getElementById("new_username").value = "";
+    setTimeout(() => window.location.reload(), 1200);
+  } catch (err) { showError(errEl, err); }
+});
 
 document.getElementById("pin-form").addEventListener("submit", async (e) => {
   e.preventDefault();

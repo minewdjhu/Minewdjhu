@@ -56,6 +56,8 @@ async function collect(key) {
     ok.classList.remove("hidden");
   } catch (e) { showError(document.getElementById("error"), e); }
   load();
+  if (typeof refreshQuestBadge === "function") refreshQuestBadge();
+  if (typeof scheduleBalanceRefresh === "function") scheduleBalanceRefresh();
 }
 if (!Auth.isLoggedIn()) { window.location = "login.html"; } else { load(); setInterval(tick, 30000); }
 </script>

@@ -88,13 +88,14 @@ async function render() {
       <h2>Trade</h2>
       <div class="grid cols-2">
         <div class="card"><strong>Buy ${esc(m.symbol)}</strong>
-          <div class="trade-form"><label>Shares<input type="number" step="0.0001" min="0.0001" id="buy-shares" ${m.creator_model === 2 ? 'oninput="quotePreview()"' : ""}></label>
+          <div class="trade-form"><label>Shares<input type="number" step="0.0001" min="0.0001" id="buy-shares" oninput="quotePreview('buy')"></label>
           <button class="btn" onclick="doTrade('buy')">Buy</button></div>
-          ${m.creator_model === 2 ? `<div id="buy-quote" class="small-text" style="margin-top:.5rem;">A creator coin: <strong>${m.creator_fee_pct}%</strong> of each purchase goes to its creator (taken from what you pay, never from a sale). Type a number of shares to see the exact split.</div>` : ""}
+          <div id="buy-quote" class="small-text quote-line">${m.creator_model === 2 ? `A creator coin: <strong>${m.creator_fee_pct}%</strong> of each purchase goes to its creator (taken from what you pay, never from a sale). Type a number of shares to see the exact split.` : "Type a number of shares to see what they'd cost."}</div>
           ${m.project ? `<p class="small-text" style="margin:.5rem 0 0;">🔒 Project stock: tight price range. If the project fails, only ${m.project.refund_pct}% of what you put in comes back. You can sell any time.</p>` : ""}</div>
         <div class="card"><strong>Sell ${esc(m.symbol)}</strong>
-          <div class="trade-form"><label>Shares<input type="number" step="0.0001" min="0.0001" id="sell-shares" ${holding ? `max="${holding.shares}"` : ""}></label>
+          <div class="trade-form"><label>Shares<input type="number" step="0.0001" min="0.0001" id="sell-shares" oninput="quotePreview('sell')" ${holding ? `max="${holding.shares}"` : ""}></label>
           <button class="btn secondary" onclick="doTrade('sell')">Sell</button></div>
+          <div id="sell-quote" class="small-text quote-line">Type a number of shares to see what you'd receive.</div>
           ${holding ? `<p class="subtitle">You hold ${holding.shares.toFixed(4)} shares (avg cost ${money(holding.avg_cost)})</p>` : ""}
         </div>
       </div>
@@ -178,18 +179,34 @@ async function doTrade(side) {
   } catch (e) { showError(errEl, e); }
 }
 
-let quoteTimer = null;
-function quotePreview() {
-  clearTimeout(quoteTimer);
-  quoteTimer = setTimeout(async () => {
-    const box = document.getElementById("buy-quote"), v = parseFloat(document.getElementById("buy-shares").value);
-    if (!box || !(v > 0)) return;
+const quoteTimers = {};
+const quoteHint = { buy: null, sell: "Type a number of shares to see what you'd receive." };
+function quotePreview(side) {
+  side = side || "buy";
+  clearTimeout(quoteTimers[side]);
+  quoteTimers[side] = setTimeout(async () => {
+    const box = document.getElementById(side + "-quote"), input = document.getElementById(side + "-shares");
+    if (!box || !input) return;
+    if (quoteHint[side] === null) quoteHint[side] = box.innerHTML;      // remember the starting text so it can come back
+    const v = parseFloat(input.value);
+    if (!(v > 0)) { box.innerHTML = quoteHint[side]; return; }
     try {
-      const q = await Api.get(`/api/markets/${symbol}/quote?shares=${v}`);
-      box.innerHTML = `You pay <strong>${money(q.total)}</strong>. Of that, <strong>${money(q.creator_fee)}</strong> (${q.fee_pct.toFixed(1)}%) goes to the creator and <strong>${money(q.invested)}</strong> goes into the coin, so the price ends at about ${money(q.new_price)}.`
-        + (q.platform_fee > 0 ? ` Platform fee ${money(q.platform_fee)}.` : "") + (q.note ? `<br><span class="small-text">${esc(q.note)}</span>` : "");
+      const q = await Api.get(`/api/markets/${symbol}/quote?shares=${v}&side=${side}`);
+      if (parseFloat(input.value) !== v) return;                          // they kept typing: a newer answer is on its way
+      if (side === "sell") {
+        box.innerHTML = `You'd receive about <strong>${money(q.total)} MWD</strong> <span class="small-text">(${money(q.gross)} less a ${money(q.platform_fee)} fee)</span>`;
+        return;
+      }
+      const have = parseFloat(sessionStorage.getItem("mwd_balance"));
+      const warn = have >= 0 && q.total > have ? `<br><span style="color:var(--amber);">That's more than the ${money(have)} MWD in your wallet.</span>` : "";
+      if (q.creator) {
+        box.innerHTML = `You'd pay about <strong>${money(q.total)} MWD</strong>. Of that, <strong>${money(q.creator_fee)}</strong> (${q.fee_pct.toFixed(1)}%) goes to the creator and <strong>${money(q.invested)}</strong> goes into the coin, so the price ends at about ${money(q.new_price)}.`
+          + (q.platform_fee > 0 ? ` Platform fee ${money(q.platform_fee)}.` : "") + (q.note ? `<br><span class="small-text">${esc(q.note)}</span>` : "") + warn;
+      } else {
+        box.innerHTML = `You'd pay about <strong>${money(q.total)} MWD</strong> <span class="small-text">(${v} × ${money(q.price)}${q.platform_fee > 0 ? ` + ${money(q.platform_fee)} fee` : ""})</span>` + warn;
+      }
     } catch (e) { box.textContent = e.message; }
-  }, 300);
+  }, 250);
 }
 
 const evLabel = { creator_withdrawal: "took out", creator_topup: "added", rug_pull: "RUG PULL", creator_details: "changed the details" };

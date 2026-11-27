@@ -25,6 +25,8 @@
     </div>
   </section>
 
+  <div id="quests-card" class="card hidden" style="margin-bottom:1rem;"></div>
+
   <div id="welcome-back" class="card welcome hidden"></div>
 
   <div id="guest-card" class="card hidden">
@@ -104,6 +106,21 @@ async function load() {
   } catch (e) { /* non-fatal */ }
 }
 load();
+
+(async () => {   // today's quests, right on the home page for logged-in players
+  if (!Auth.isLoggedIn() || Auth.isAdmin()) return;
+  try {
+    const q = await Api.get("/api/quests");
+    if (!q.enabled) return;
+    const done = q.quests.filter(x => x.claimed).length, ready = q.quests.filter(x => x.done && !x.claimed).length;
+    const box = document.getElementById("quests-card");
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+        <strong>🎯 Today's quests <span class="small-text">${done} / 3 collected${ready ? ` &middot; <span style="color:var(--amber);">${ready} ready!</span>` : ""}</span></strong>
+        <a class="btn small ${ready ? "" : "secondary"}" href="quests.html">${ready ? "Collect rewards" : "Open quests"}</a></div>
+      ${q.quests.map(x => `<div class="small-text" style="margin-top:.4rem;">${x.claimed ? "✅" : x.done ? "🎁" : "▫️"} ${esc(x.description)} <span style="opacity:.7;">(${x.progress}/${x.target}, ${x.reward} MWD)</span></div>`).join("")}`;
+    box.classList.remove("hidden");
+  } catch (e) { /* the home page works without it */ }
+})();
 
 (async () => {
   try {

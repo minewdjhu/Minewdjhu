@@ -19,7 +19,7 @@
 <script>
 Api.get("/api/leaderboard").then(rows => {
   document.getElementById("rows").innerHTML = rows.map(r => `
-    <tr><td>${r.rank}</td><td><a href="profile.html?username=${esc(r.username)}">${esc(r.username)}</a></td><td class="price">${money(r.net_worth)}</td></tr>
+    <tr class="${Auth.getUsername() === r.username ? "row-you" : ""}"><td>${r.rank}</td><td><a href="profile.html?username=${esc(r.username)}">${esc(r.username)}</a>${Auth.getUsername() === r.username ? " <span class=\"small-text\">(you)</span>" : ""}</td><td class="price">${money(r.net_worth)}</td></tr>
   `).join("") || `<tr><td colspan="3">No players yet.</td></tr>`;
 }).catch(e => { document.getElementById("rows").innerHTML = `<tr><td colspan="3">${esc(e.message)}</td></tr>`; });
 </script>
