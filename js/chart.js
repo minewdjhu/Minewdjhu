@@ -1,5 +1,12 @@
 // Minewdjhu, minimal canvas sparkline/line chart. No dependencies on
 // purpose, the whole frontend is plain HTML/CSS/JS with no build step.
+// For every point, is the price heading up or down? Compared with a point a little earlier (about 1/25 of the history back), so a
+// real climb or slide shows as one colour instead of flickering with every tiny tick.
+function trendDirections(prices) {
+  const w = Math.max(1, Math.floor(prices.length / 25));
+  return prices.map((v, i) => (i === 0 ? null : v >= prices[Math.max(0, i - w)]));
+}
+
 function drawMarketChart(canvas, points) {
   const ctx = canvas.getContext("2d");
   const dpr = window.devicePixelRatio || 1;
@@ -40,14 +47,23 @@ function drawMarketChart(canvas, points) {
   ctx.fillStyle = grad;
   ctx.fill();
 
-  ctx.beginPath();
-  prices.forEach((v, i) => {
-    const x = xAt(i), y = yAt(v);
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = lineColor;
+  // The line itself: green while the price is climbing, red while it is falling.
+  const dirs = trendDirections(prices);
   ctx.lineWidth = 2;
-  ctx.stroke();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  for (let i = 1; i < prices.length; i++) {
+    ctx.beginPath();
+    ctx.moveTo(xAt(i - 1), yAt(prices[i - 1]));
+    ctx.lineTo(xAt(i), yAt(prices[i]));
+    ctx.strokeStyle = dirs[i] ? "#4ade80" : "#f87171";
+    ctx.stroke();
+  }
+  // a dot on the latest price, coloured by where the price is right now
+  ctx.beginPath();
+  ctx.arc(xAt(prices.length - 1), yAt(prices[prices.length - 1]), 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = dirs[prices.length - 1] ? "#4ade80" : "#f87171";
+  ctx.fill();
 
   ctx.fillStyle = "#8b93a7";
   ctx.font = "11px 'JetBrains Mono', monospace";

@@ -145,7 +145,7 @@ function renderNav() {
       ${loggedIn ? `<a class="nav-balance" id="nav-balance" href="${ROOT}wallet.html" title="Your wallet: send money, daily bonus, loans">
         <span class="nav-balance-coin" aria-hidden="true"></span>
         <span class="nav-balance-label">Wallet</span>
-        <span class="nav-balance-value" id="nav-balance-value">${cachedBalanceText()}</span>
+        <span class="nav-balance-value" id="nav-balance-value">${cachedBalanceText()}</span><span class="nav-gift hidden" id="nav-gift" title="Your daily bonus is ready to claim">🎁</span>
       </a>` : ""}
       <button class="nav-toggle" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')">Menu</button>
       <nav class="mainnav">
@@ -158,6 +158,7 @@ function renderNav() {
         ${link("events.html", "Events")}
         ${link("news.html", "News")}
         ${link("players.html", "Players")}
+        ${loggedIn && !Auth.isAdmin() ? link("quests.html", `🎯 Quests<span class="nav-dot hidden" id="quest-dot"></span>`) : ""}
         <details class="nav-more"><summary>More</summary><div>
           ${link("wallet.html", "Wallet &amp; loans")}
           ${link("leaderboard.html", "Leaderboard")}
@@ -178,7 +179,7 @@ function renderNav() {
       </div>
     </div>
     <div id="live-banner" class="live-banner hidden"></div>`;
-  if (loggedIn) { refreshBell(); refreshBalance(); startBalancePolling(); }
+  if (loggedIn) { refreshBell(); refreshBalance(); startBalancePolling(); refreshQuestBadge(); showAnnouncementIfAny(); }
   refreshLiveBanner();
 }
 
@@ -222,7 +223,100 @@ async function refreshBalance() {
     const w = await Api.get("/api/wallet");
     try { sessionStorage.setItem("mwd_balance", String(w.balance)); } catch (e) {}
     el.textContent = money(w.balance) + " MWD";
+    const gift = document.getElementById("nav-gift");
+    if (gift) gift.classList.toggle("hidden", !(w.daily && w.daily.can_claim));
+    if (w.username && w.username !== Auth.getUsername()) {   // an admin (or the player) renamed this account: keep the site in step
+      try { localStorage.setItem(Auth.USERNAME_KEY, w.username); } catch (e) {}
+      document.querySelectorAll("[data-my-username]").forEach(n => { n.textContent = w.username; });
+    }
   } catch (e) { /* the chip is a nicety, never block a page on it */ }
+}
+// --- Announcement popup -------------------------------------------------------------------------------
+// Written by an admin, shown once per player, closable at any time (the X, Escape, a click outside, or the button).
+// Closing it is what tells the server it was read, and pays the admin's optional thank-you bonus.
+function renderRich(text) {
+  // Escape everything first, then allow only a tiny, safe set of formatting: ## heading, - bullets, **bold**, *italic*.
+  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
+  const out = []; let list = false;
+  for (const raw of String(text || "").split("\n")) {
+    const line = raw.trim();
+    if (/^[-•] /.test(line)) { if (!list) { out.push("<ul>"); list = true; } out.push("<li>" + inline(line.slice(2)) + "</li>"); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    if (!line) continue;
+    out.push(line.startsWith("## ") ? "<h3>" + inline(line.slice(3)) + "</h3>" : "<p>" + inline(line) + "</p>");
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+function announcementCardHtml(a) {
+  return `<div class="ann-icon">${esc(a.icon || "📣")}</div>
+    <h2 class="ann-title" id="ann-title">${esc(a.title)}</h2>
+    ${a.subtitle ? `<p class="ann-sub">${esc(a.subtitle)}</p>` : ""}
+    <div class="ann-body">${renderRich(a.body)}</div>
+    ${a.bonus > 0 ? `<div class="ann-bonus">🎁 A thank-you of <strong>${money(a.bonus)} MWD</strong> is added to your wallet when you close this</div>` : ""}`;
+}
+function openAnnouncementModal(a, opts) {
+  opts = opts || {};
+  if (document.getElementById("ann-backdrop")) return;
+  const wrap = document.createElement("div");
+  wrap.id = "ann-backdrop"; wrap.className = "ann-backdrop";
+  wrap.innerHTML = `<div class="ann-card ann-${esc(a.accent || "emerald")}" role="dialog" aria-modal="true" aria-labelledby="ann-title">
+      <button type="button" class="ann-x" id="ann-x" aria-label="Close">&#10005;</button>
+      ${announcementCardHtml(a)}
+      <div class="ann-actions">
+        ${a.link ? `<button type="button" class="btn secondary" id="ann-link">${esc(a.link_text || "Take a look")}</button>` : ""}
+        <button type="button" class="btn" id="ann-ok">${esc(a.button_text || "Got it")}</button>
+      </div></div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add("ann-open");
+  let closing = false;
+  const finish = async (goTo) => {
+    if (closing) return; closing = true;
+    document.removeEventListener("keydown", onKey);
+    wrap.remove(); document.body.classList.remove("ann-open");
+    let paid = 0, recorded = false;
+    if (!opts.preview && a.id) {
+      try {
+        const r = a.kind === "message" ? await Api.post(`/api/messages/${a.id}/read`) : await Api.post(`/api/announcements/${a.id}/ack`);
+        paid = r.bonus_paid || 0; recorded = true;
+      } catch (e) { /* it will simply show again next time */ }
+    }
+    if (paid > 0) { showToast(`🎁 +${money(paid)} MWD added to your wallet`); if (typeof scheduleBalanceRefresh === "function") scheduleBalanceRefresh(); }
+    if (opts.onClose) opts.onClose();
+    if (goTo && !opts.preview) { window.location = goTo; return; }
+    if (recorded && !opts.preview) setTimeout(showAnnouncementIfAny, 450);   // another message may be waiting: show the next one
+  };
+  const onKey = ev => { if (ev.key === "Escape") finish(); };
+  document.addEventListener("keydown", onKey);
+  wrap.addEventListener("click", ev => { if (ev.target === wrap) finish(); });
+  wrap.querySelector("#ann-x").addEventListener("click", () => finish());
+  wrap.querySelector("#ann-ok").addEventListener("click", () => finish());
+  const lk = wrap.querySelector("#ann-link"); if (lk) lk.addEventListener("click", () => finish(ROOT + a.link));
+  wrap.querySelector("#ann-ok").focus();
+}
+function showToast(msg) {
+  const t = document.createElement("div"); t.className = "toast-note"; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.classList.add("toast-out"), 3500); setTimeout(() => t.remove(), 4200);
+}
+async function showAnnouncementIfAny() {
+  if (!Auth.isLoggedIn() || Auth.isAdmin()) return;
+  if (/\/(admin\/|login|register)/.test(location.pathname)) return;
+  try {
+    const r = await Api.get("/api/announcements/current");
+    if (r.announcement) openAnnouncementModal(r.announcement);
+  } catch (e) { /* the site works fine without it */ }
+}
+
+// A small dot on the Quests link when there is something to collect.
+async function refreshQuestBadge() {
+  const dot = document.getElementById("quest-dot");
+  if (!dot || !Auth.isLoggedIn() || Auth.isAdmin()) return;
+  try {
+    const q = await Api.get("/api/quests");
+    const ready = q.enabled ? q.quests.filter(x => x.done && !x.claimed).length : 0;
+    dot.textContent = ready || "";
+    dot.classList.toggle("hidden", !ready);
+  } catch (e) { /* never block a page on this */ }
 }
 let _balanceTimer = null;
 function scheduleBalanceRefresh() {
