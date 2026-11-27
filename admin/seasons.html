@@ -20,8 +20,8 @@ async function act(fn) { try { await fn(); await render(); } catch (e) { note(e.
 
 async function render() {
   const content = $("admin-content");
-  let s, m, d, qc, eh;
-  try { [s, m, d, qc, eh] = await Promise.all([Api.get("/api/admin/seasons"), Api.get("/api/admin/maintenance"), Api.get("/api/admin/discord-digest"), Api.get("/api/admin/quests-config"), Api.get("/api/admin/economy-health")]); }
+  let s, m, d, qc, eh, rn;
+  try { [s, m, d, qc, eh, rn] = await Promise.all([Api.get("/api/admin/seasons"), Api.get("/api/admin/maintenance"), Api.get("/api/admin/discord-digest"), Api.get("/api/admin/quests-config"), Api.get("/api/admin/economy-health"), Api.get("/api/admin/rename-settings")]); }
   catch (err) { content.innerHTML = `<div class="alert error">${esc(err.message)}</div>`; return; }
   const keepNote = $("note") && !$("note").classList.contains("hidden") ? { cls: $("note").className, txt: $("note").textContent } : null;
   content.innerHTML = `
@@ -73,6 +73,14 @@ async function render() {
   </div>
 
   <div class="card" style="margin-bottom:1rem;">
+    <h2 style="margin-top:0;">✏️ Player usernames</h2>
+    <p class="small-text">Players can change their own username from their Account page (they need their PIN). You can always rename anyone yourself from Players &amp; Bots, with no waiting period.</p>
+    <div class="switch-row"><span>Let players change their own username</span><label class="check"><input type="checkbox" id="rn-on" ${rn.self_rename ? "checked" : ""}> On</label></div>
+    <div class="form-grid"><label>Days they must wait between changes (0 = no wait)<input type="number" id="rn-days" min="0" max="365" value="${rn.cooldown_days}"></label></div>
+    <div class="chip-row" style="margin-top:.6rem;"><button class="btn small" onclick="saveRename()">Save</button></div>
+  </div>
+
+  <div class="card" style="margin-bottom:1rem;">
     <h2 style="margin-top:0;">📣 Message every player</h2>
     <p class="small-text">Shows in each player's notification bell. Good for updates, events starting, or downtime.</p>
     <div class="form-grid">
@@ -106,6 +114,7 @@ function startSeason() {
     await Api.post("/api/admin/maintenance/backup");
     const r = await Api.post("/api/admin/seasons/new", { name, award_champions: $("ns-award").checked, announce: $("ns-announce").checked });
     note(`${r.new} has started. ${r.champions_awarded.length ? "Badges given to: " + r.champions_awarded.join(", ") + "." : ""}`);
+    if (confirm(`${r.new} has started!\n\nWrite a popup announcement for it now? (Players see it once, the next time they open the site.)`)) window.location = "announcements.html?template=season&name=" + encodeURIComponent(r.new);
   });
 }
 function sendBroadcast() {
@@ -116,6 +125,7 @@ function sendBroadcast() {
 function saveDigest() { act(async () => { const r = await Api.post("/api/admin/discord-digest", { enabled: $("dg-on").checked, hours: +$("dg-hours").value }); note(r.enabled ? `Market updates will post every ${r.hours} hours.` : "Automatic market updates are off."); }); }
 function sendDigestNow() { if (!confirm("Post a market update to Discord now?")) return; act(async () => { await Api.post("/api/admin/discord-digest/send-now"); note("Sent. It appears in your markets channel in a moment."); }); }
 function saveQuests() { act(async () => { const r = await Api.post("/api/admin/quests-config", { enabled: $("q-on").checked, reward_mult: +$("q-mult").value }); note(r.enabled ? `Daily quests are on (rewards x${r.reward_mult}).` : "Daily quests are off."); }); }
+function saveRename() { act(async () => { const r = await Api.post("/api/admin/rename-settings", { self_rename: $("rn-on").checked, cooldown_days: +$("rn-days").value }); note(r.self_rename ? `Players can rename themselves (wait ${r.cooldown_days} days between changes).` : "Players can no longer rename themselves."); }); }
 function backupNow() { act(async () => { const r = await Api.post("/api/admin/maintenance/backup"); note("Backup saved: " + r.file); }); }
 render();
 </script>

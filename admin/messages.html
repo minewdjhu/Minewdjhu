@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control Room | Private messages</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page" id="admin-shell"></main>
+<script src="../js/config.js"></script>
+<script src="../js/api.js"></script>
+<script src="../js/admin-nav.js"></script>
+<script>
+renderAdminShell("messages.html");
+const $ = id => document.getElementById(id);
+const ICONS = ["📩", "👋", "🎁", "⚠️", "🙏", "🏆", "💬", "🔧"];
+const ACCENTS = [["sky", "Blue"], ["emerald", "Green"], ["amber", "Gold"], ["rose", "Red"], ["violet", "Purple"]];
+let accent = "sky", rows = [];
+
+async function render() {
+  const c = $("admin-content");
+  let r;
+  try { r = await Api.get("/api/admin/messages"); } catch (e) { c.innerHTML = `<div class="alert error">${esc(e.message)}</div>`; return; }
+  rows = r.history;
+  c.innerHTML = `
+  <div id="note" class="alert hidden"></div>
+  <p class="small-text">A private message shows as a popup for <strong>one player</strong>, the next time they open the site. They read it and close it (the ✕, Escape, clicking outside, or the button). Nobody else sees it, and a copy also lands in their notification bell so it isn't lost if they close it too fast.</p>
+  <div class="grid cols-2" style="align-items:start;">
+    <div class="card">
+      <h2 style="margin-top:0;">Write a message</h2>
+      <div class="form-grid">
+        <label>To<input id="m-to" list="players" autocomplete="off" placeholder="Start typing a username..." oninput="preview()"><datalist id="players">${r.players.map(n => `<option value="${esc(n)}">`).join("")}</datalist></label>
+        <label>Icon<div class="chip-row">${ICONS.map(i => `<button type="button" class="btn small secondary" onclick="setIcon('${i}')">${i}</button>`).join("")}</div><input id="m-icon" maxlength="8" value="📩" oninput="preview()" style="max-width:6rem;"></label>
+        <label>Title<input id="m-title" maxlength="80" oninput="preview()" placeholder="About your account"></label>
+        <label>Message<textarea id="m-body" rows="7" maxlength="2000" oninput="preview()"></textarea>
+          <span class="small-text">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>## heading</code>, and <code>- </code> for bullets.</span></label>
+        <label>Colour<div class="chip-row" id="accents">${ACCENTS.map(([k, n]) => `<button type="button" class="btn small secondary" data-accent="${k}" onclick="setAccent('${k}')">${n}</button>`).join("")}</div></label>
+      </div>
+      <div class="chip-row" style="margin-top:1rem;"><button class="btn" onclick="send()">Send message</button><button class="btn secondary" onclick="popupPreview()">Preview as a popup</button></div>
+    </div>
+    <div class="card"><h2 style="margin-top:0;">Preview</h2><p class="small-text">This is what they will see.</p><div id="live" class="ann-card ann-sky ann-inline"></div></div>
+  </div>
+  <div class="card" style="margin-top:1rem;"><h2 style="margin-top:0;">Sent messages</h2><div id="hist"></div></div>`;
+  setAccent("sky"); drawHistory();
+  const to = new URLSearchParams(location.search).get("to"); if (to) { $("m-to").value = to; preview(); $("m-title").focus(); }
+}
+function note(msg, bad) { const el = $("note"); el.className = "alert " + (bad ? "error" : "success"); el.textContent = msg; el.classList.remove("hidden"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+function setIcon(i) { $("m-icon").value = i; preview(); }
+function setAccent(k) { accent = k; document.querySelectorAll("#accents button").forEach(b => b.classList.toggle("secondary", b.dataset.accent !== k)); preview(); }
+function data() { return { username: $("m-to").value.trim(), icon: $("m-icon").value || "📩", title: $("m-title").value.trim(), body: $("m-body").value, accent }; }
+function asCard(d) { return { icon: d.icon, title: d.title || "Your title appears here", subtitle: "A private message from the admins", body: d.body, accent: d.accent, bonus: 0, button_text: "Close", link: "" }; }
+function preview() {
+  const d = data(), live = $("live"), a = asCard(d);
+  live.className = `ann-card ann-${d.accent} ann-inline`;
+  live.innerHTML = announcementCardHtml(a) + `<div class="ann-actions"><button type="button" class="btn">Close</button></div>`;
+}
+function popupPreview() { const d = data(); if (!d.title) { note("Give it a title first.", true); return; } openAnnouncementModal({ ...asCard(d), id: 0, kind: "message" }, { preview: true }); }
+async function send() {
+  const d = data();
+  if (!d.username) { note("Choose who it's for.", true); return; }
+  if (!d.title || !d.body.trim()) { note("A message needs a title and some text.", true); return; }
+  if (!confirm(`Send "${d.title}" privately to ${d.username}?`)) return;
+  try { await Api.post("/api/admin/messages/send", d); note(`Sent to ${d.username}. They'll see it next time they open the site.`); $("m-title").value = ""; $("m-body").value = ""; preview(); reload(); }
+  catch (e) { note(e.message, true); }
+}
+async function recall(id) {
+  if (!confirm("Take this message back? They haven't read it yet.")) return;
+  try { await Api.post(`/api/admin/messages/${id}/recall`); note("Message taken back."); reload(); } catch (e) { note(e.message, true); }
+}
+async function reload() { try { rows = (await Api.get("/api/admin/messages")).history; drawHistory(); } catch (e) { /* ignore */ } }
+function drawHistory() {
+  $("hist").innerHTML = rows.length ? `<table class="tight"><thead><tr><th>To</th><th>Message</th><th>Sent</th><th>Status</th><th></th></tr></thead><tbody>` + rows.map(m => `
+    <tr><td><strong>${esc(m.to)}</strong></td><td>${esc(m.icon)} ${esc(m.title)}</td><td class="small-text">${new Date(m.created_at + "Z").toLocaleString()}</td>
+    <td>${m.read_at ? `<span class="badge-pill">✅ read ${new Date(m.read_at + "Z").toLocaleString()}</span>` : `<span class="badge-pill">⏳ not read yet</span>`}</td>
+    <td>${m.read_at ? "" : `<button class="btn small danger" onclick="recall(${m.id})">Take back</button>`}</td></tr>`).join("") + `</tbody></table>` : "<p class='small-text'>No messages sent yet.</p>";
+}
+render();
+</script>
+</body>
+</html>

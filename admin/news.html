@@ -16,7 +16,8 @@
 renderAdminShell("news.html");
 const content = document.getElementById("admin-content");
 content.innerHTML = `
-  <h2 style="margin-top:0;">Write news</h2>
+  <h2 style="margin-top:0;" id="form-title">Write news</h2>
+  <div id="edit-banner" class="alert hidden" style="max-width:640px;"></div>
   <div id="error" class="alert error hidden"></div>
   <form class="stacked" id="news-form" style="max-width:640px;">
     <label>Title<input type="text" id="title" required maxlength="160"></label>
@@ -28,31 +29,71 @@ content.innerHTML = `
         <label>Direction<select id="fx-dir"><option value="1">Rises 📈</option><option value="-1">Falls 📉</option></select></label>
         <label>By how much (%)<input type="number" id="fx-pct" min="0.1" step="0.1" value="8"></label></div>
       <p class="small-text" style="margin:.4rem 0 0;">The price moves once, at the moment the article goes public (not when it's saved as a draft), and the article shows the effect. Locked project stocks can't be moved by news.</p></div>
-    <label class="check"><input type="checkbox" id="publish"> Publish immediately (also announces on Discord)</label>
-    <button class="btn" type="submit">Save</button>
+    <label class="check" id="publish-row"><input type="checkbox" id="publish"> Publish immediately (also announces on Discord)</label>
+    <div class="chip-row"><button class="btn" type="submit" id="save-btn">Save</button><button class="btn secondary hidden" type="button" id="cancel-btn" onclick="cancelEdit()">Cancel editing</button></div>
   </form>
   <h2>All articles</h2>
   <table><thead><tr><th>Title</th><th>Status</th><th>Market effect</th><th>Published</th><th></th></tr></thead>
     <tbody id="rows"><tr><td colspan="5">Loading…</td></tr></tbody></table>
 `;
+let editingId = null;
+function payload() {
+  const fx = document.getElementById("fx-on").checked;
+  return {
+    title: document.getElementById("title").value.trim(),
+    summary: document.getElementById("summary").value.trim(),
+    body: document.getElementById("body").value,
+    footer: document.getElementById("footer").value.trim(),
+    publish_now: document.getElementById("publish").checked,
+    effect_symbol: fx ? document.getElementById("fx-coin").value : "",
+    effect_pct: fx ? parseFloat(document.getElementById("fx-dir").value) * parseFloat(document.getElementById("fx-pct").value) : 0,
+  };
+}
 document.getElementById("news-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const errEl = document.getElementById("error");
   clearError(errEl);
   try {
-    await Api.post("/api/admin/news/new", {
-      title: document.getElementById("title").value.trim(),
-      summary: document.getElementById("summary").value.trim(),
-      body: document.getElementById("body").value,
-      footer: document.getElementById("footer").value.trim(),
-      publish_now: document.getElementById("publish").checked,
-      effect_symbol: document.getElementById("fx-on").checked ? document.getElementById("fx-coin").value : "",
-      effect_pct: document.getElementById("fx-on").checked ? parseFloat(document.getElementById("fx-dir").value) * parseFloat(document.getElementById("fx-pct").value) : 0,
-    });
-    e.target.reset();
+    if (editingId) { await Api.post(`/api/admin/news/${editingId}/edit`, payload()); cancelEdit(); showSaved("Changes saved."); }
+    else { await Api.post("/api/admin/news/new", payload()); e.target.reset(); fxToggle(); showSaved("Saved."); }
     loadRows();
   } catch (err) { showError(errEl, err); }
 });
+function showSaved(msg) { const b = document.getElementById("edit-banner"); b.className = "alert success"; b.textContent = msg; setTimeout(() => { if (!editingId) b.classList.add("hidden"); }, 3000); }
+async function editArticle(id) {
+  try {
+    const a = await Api.get(`/api/admin/news/${id}`);
+    editingId = id;
+    document.getElementById("title").value = a.title; document.getElementById("summary").value = a.summary || "";
+    document.getElementById("body").value = a.body || ""; document.getElementById("footer").value = a.footer || "";
+    const fxOn = !!a.effect_symbol;
+    document.getElementById("fx-on").checked = fxOn; fxToggle();
+    if (fxOn) {
+      document.getElementById("fx-coin").value = a.effect_symbol;
+      document.getElementById("fx-dir").value = a.effect_pct >= 0 ? "1" : "-1";
+      document.getElementById("fx-pct").value = Math.abs(a.effect_pct);
+    }
+    const locked = a.effect_applied;   // the price move has already happened, so it can't be changed any more
+    ["fx-on", "fx-coin", "fx-dir", "fx-pct"].forEach(i => { document.getElementById(i).disabled = locked; });
+    document.getElementById("publish-row").classList.add("hidden");
+    document.getElementById("form-title").textContent = "Edit article";
+    const b = document.getElementById("edit-banner");
+    b.className = "alert"; b.innerHTML = `Editing <strong>${esc(a.title)}</strong> (${a.is_published ? "published, so changes show to players straight away" : "draft"}).${locked ? " Its market effect has already been applied and can't be changed." : ""}`;
+    document.getElementById("save-btn").textContent = "Save changes";
+    document.getElementById("cancel-btn").classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (e) { alert(e.message); }
+}
+function cancelEdit() {
+  editingId = null;
+  document.getElementById("news-form").reset(); fxToggle();
+  ["fx-on", "fx-coin", "fx-dir", "fx-pct"].forEach(i => { document.getElementById(i).disabled = false; });
+  document.getElementById("publish-row").classList.remove("hidden");
+  document.getElementById("form-title").textContent = "Write news";
+  document.getElementById("edit-banner").classList.add("hidden");
+  document.getElementById("save-btn").textContent = "Save";
+  document.getElementById("cancel-btn").classList.add("hidden");
+}
 function fxToggle() { document.getElementById("fx-box").style.display = document.getElementById("fx-on").checked ? "" : "none"; }
 (async () => { try { const ms = await Api.get("/api/admin/markets"); document.getElementById("fx-coin").innerHTML = ms.filter(m => m.status === "active" && !m.is_sandbox && !m.project_locked).map(m => `<option value="${esc(m.symbol)}">${esc(m.symbol)}: ${esc(m.name)}</option>`).join(""); } catch (e) {} })();
 async function loadRows() {
@@ -62,9 +103,19 @@ async function loadRows() {
       <tr><td>${esc(a.title)}</td><td>${a.is_published ? "Published" : "Draft"}</td>
       <td>${a.effect_symbol ? `${a.effect_pct > 0 ? "📈" : "📉"} ${esc(a.effect_symbol)} ${a.effect_pct > 0 ? "+" : ""}${a.effect_pct}% ${a.effect_applied ? "(applied)" : "(on publish)"}` : "-"}</td>
       <td>${a.published_at ? new Date(a.published_at).toLocaleDateString() : "-"}</td>
-      <td>${a.is_published ? "" : `<button class="btn small" onclick="publish(${a.id})">Publish</button>`}</td></tr>
+      <td><div class="chip-row"><button class="btn small secondary" onclick="editArticle(${a.id})">Edit</button>
+        ${a.is_published ? `<button class="btn small secondary" onclick="unpublish(${a.id})">Unpublish</button>` : `<button class="btn small" onclick="publish(${a.id})">Publish</button>`}
+        <button class="btn small danger" onclick="removeArticle(${a.id}, '${esc(a.title).replace(/'/g, "&#39;")}', ${a.is_published})">Delete</button></div></td></tr>
     `).join("") || `<tr><td colspan="4">No articles yet.</td></tr>`;
   } catch (e) { document.getElementById("rows").innerHTML = `<tr><td colspan="4">${esc(e.message)}</td></tr>`; }
+}
+async function unpublish(id) {
+  if (!confirm("Take this article back to a draft? Players won't see it until you publish it again. A price move it already made stays.")) return;
+  try { await Api.post(`/api/admin/news/${id}/unpublish`); loadRows(); } catch (e) { alert(e.message); }
+}
+async function removeArticle(id, title, published) {
+  if (!confirm(`Delete "${title}" for good?` + (published ? "\n\nIt is published, so players will lose it too. Any price move it already made stays." : "") + "\n\nThis can't be undone.")) return;
+  try { await Api.post(`/api/admin/news/${id}/delete`); if (editingId === id) cancelEdit(); loadRows(); } catch (e) { alert(e.message); }
 }
 async function publish(id) {
   try { await Api.post(`/api/admin/news/${id}/publish`); loadRows(); } catch (e) { alert(e.message); }

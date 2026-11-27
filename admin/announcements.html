@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control Room | Announcements</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page" id="admin-shell"></main>
+<script src="../js/config.js"></script>
+<script src="../js/api.js"></script>
+<script src="../js/admin-nav.js"></script>
+<script>
+renderAdminShell("announcements.html");
+const $ = id => document.getElementById(id);
+const PAGES = [["", "No link button"], ["markets.html", "Markets"], ["bank.html", "Bank"], ["arcade.html", "Arcade"], ["casino.html", "Casino"], ["predictions.html", "Predictions"],
+  ["shop.html", "Shop"], ["events.html", "Events"], ["news.html", "News"], ["players.html", "Players"], ["quests.html", "Daily quests"], ["records.html", "Hall of Records"],
+  ["leaderboard.html", "Leaderboard"], ["wallet.html", "Wallet"], ["account.html", "Account"]];
+const ICONS = ["📣", "🎉", "🚀", "🗓️", "🛠️", "🎁", "🏆", "🎪", "💰", "⚠️", "🎮", "📰"];
+const ACCENTS = [["emerald", "Green"], ["sky", "Blue"], ["amber", "Gold"], ["rose", "Red"], ["violet", "Purple"]];
+let audience = 0, maxBonus = 5000, accent = "emerald";
+
+const TEMPLATES = {
+  season: name => ({ icon: "🗓️", title: `${name} has begun!`, subtitle: "A fresh season, a fresh race to the top.", accent: "amber",
+    body: "## What's new\\n- The last season is over. Its final standings are on the **Hall of Records**\\n- You keep all your MWD, holdings and coins\\n- Champion and Top 3 badges have been handed out 🏆\\n\\nGood luck out there!", link: "records.html", link_text: "See the final standings", button_text: "Let's go" }),
+  update: () => ({ icon: "🚀", title: "Minewdjhu has been updated!", subtitle: "Here's what's new.", accent: "emerald",
+    body: "## New\\n- \\n- \\n\\n## Fixed\\n- ", link: "", link_text: "", button_text: "Got it" }),
+  event: () => ({ icon: "🎪", title: "Event time!", subtitle: "Something fun is happening right now.", accent: "violet",
+    body: "Jump in while it's on. Every trade counts towards the community goal.", link: "events.html", link_text: "See the event", button_text: "Close" }),
+};
+
+async function render() {
+  const c = $("admin-content");
+  c.innerHTML = `
+  <div id="note" class="alert hidden"></div>
+  <p class="small-text">Write a popup that appears <strong>once</strong> for every player, the next time they open the site. They can close it at any moment (the ✕, Escape, clicking outside, or the button). Only the newest announcement is ever shown, so they never stack, and a player who missed one simply sees the latest.</p>
+  <div class="grid cols-2" style="align-items:start;">
+    <div class="card">
+      <h2 style="margin-top:0;">Write it</h2>
+      <div class="chip-row" style="margin-bottom:.6rem;"><span class="small-text">Start from:</span>
+        <button class="btn small secondary" onclick="useTemplate('season')">Season change</button><button class="btn small secondary" onclick="useTemplate('update')">Update notes</button><button class="btn small secondary" onclick="useTemplate('event')">Event</button></div>
+      <div class="form-grid">
+        <label>Icon<div class="chip-row" id="icons">${ICONS.map(i => `<button type="button" class="btn small secondary" onclick="setIcon('${i}')">${i}</button>`).join("")}</div><input id="a-icon" maxlength="8" value="📣" oninput="preview()" style="max-width:6rem;"></label>
+        <label>Title<input id="a-title" maxlength="80" oninput="preview()" placeholder="Season 2 has begun!"></label>
+        <label>Subtitle (optional)<input id="a-sub" maxlength="140" oninput="preview()"></label>
+        <label>Message<textarea id="a-body" rows="8" maxlength="2000" oninput="preview()" placeholder="Write your update here..."></textarea>
+          <span class="small-text">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>## heading</code>, and lines starting with <code>- </code> for bullets. Emoji work too.</span></label>
+        <label>Colour<div class="chip-row" id="accents">${ACCENTS.map(([k, n]) => `<button type="button" class="btn small secondary" data-accent="${k}" onclick="setAccent('${k}')">${n}</button>`).join("")}</div></label>
+        <label>Close button says<input id="a-btn" maxlength="30" value="Got it" oninput="preview()"></label>
+        <label>Link button to<select id="a-link" onchange="preview()">${PAGES.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></label>
+        <label>Link button text<input id="a-linktext" maxlength="30" placeholder="See it" oninput="preview()"></label>
+        <label>🎁 Thank-you bonus per player (MWD, 0 for none)
+          <div class="chip-row" style="margin-bottom:.3rem;">${[0, 25, 50, 100, 250].map(v => `<button type="button" class="btn small secondary" onclick="setBonus(${v})">${v || "None"}</button>`).join("")}</div>
+          <input id="a-bonus" type="number" min="0" step="1" value="0" oninput="preview()"><span class="small-text" id="a-cost"></span></label>
+      </div>
+      <div class="chip-row" style="margin-top:1rem;">
+        <button class="btn" onclick="publish()">Publish to all players</button>
+        <button class="btn secondary" onclick="popupPreview()">Preview as a popup</button>
+      </div>
+    </div>
+    <div>
+      <div class="card"><h2 style="margin-top:0;">Preview</h2><p class="small-text">This is what players will see.</p><div id="live" class="ann-card ann-emerald ann-inline"></div></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:1rem;"><h2 style="margin-top:0;">Past announcements</h2><div id="hist">Loading…</div></div>`;
+  setAccent("emerald"); preview(); loadHistory();
+}
+function note(msg, bad) { const el = $("note"); el.className = "alert " + (bad ? "error" : "success"); el.textContent = msg; el.classList.remove("hidden"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+function setIcon(i) { $("a-icon").value = i; preview(); }
+function setBonus(v) { $("a-bonus").value = v; preview(); }
+function setAccent(k) { accent = k; document.querySelectorAll("#accents button").forEach(b => b.classList.toggle("secondary", b.dataset.accent !== k)); preview(); }
+function data() {
+  return { icon: $("a-icon").value || "📣", title: $("a-title").value.trim(), subtitle: $("a-sub").value.trim(), body: $("a-body").value, accent, button_text: $("a-btn").value.trim() || "Got it",
+    link: $("a-link").value, link_text: $("a-linktext").value.trim(), bonus: Math.max(0, parseFloat($("a-bonus").value) || 0) };
+}
+function preview() {
+  const a = data(), live = $("live");
+  live.className = `ann-card ann-${a.accent} ann-inline`;
+  live.innerHTML = announcementCardHtml(a.title ? a : { ...a, title: "Your title appears here" }) +
+    `<div class="ann-actions">${a.link ? `<button type="button" class="btn secondary">${esc(a.link_text || "Take a look")}</button>` : ""}<button type="button" class="btn">${esc(a.button_text)}</button></div>`;
+  $("a-cost").textContent = a.bonus > 0 ? `About ${audience} players × ${money(a.bonus)} = up to ${money(audience * a.bonus)} MWD in total (only those who close it are paid).` : "";
+}
+function useTemplate(k, name) {
+  const t = TEMPLATES[k](name || "Season 2");
+  $("a-icon").value = t.icon; $("a-title").value = t.title; $("a-sub").value = t.subtitle; $("a-body").value = t.body.replace(/\\n/g, "\n");
+  $("a-btn").value = t.button_text; $("a-link").value = t.link; $("a-linktext").value = t.link_text; setAccent(t.accent);
+}
+function popupPreview() { const a = data(); if (!a.title) { note("Give it a title first.", true); return; } openAnnouncementModal({ ...a, id: 0 }, { preview: true }); }
+async function publish() {
+  const a = data(); if (!a.title) { note("Give it a title first.", true); return; }
+  const cost = a.bonus * audience;
+  if (!confirm(`Publish "${a.title}" to all players?\n\nIt replaces any announcement that is showing now.` + (a.bonus > 0 ? `\n\nBonus: ${money(a.bonus)} MWD each, up to ${money(cost)} MWD in total.` : ""))) return;
+  try { const r = await Api.post("/api/admin/announcements/publish", a); note(`Published to ${r.audience} players.`); loadHistory(); } catch (e) { note(e.message, true); }
+}
+async function retire(id) {
+  if (!confirm("Stop showing this announcement? Players who haven't seen it yet won't.")) return;
+  try { await Api.post(`/api/admin/announcements/${id}/retire`); note("Retired."); loadHistory(); } catch (e) { note(e.message, true); }
+}
+let rows = [];
+function reuse(i) {
+  const a = rows[i]; $("a-icon").value = a.icon; $("a-title").value = a.title; $("a-sub").value = a.subtitle; $("a-body").value = a.body; $("a-btn").value = a.button_text;
+  $("a-link").value = a.link; $("a-linktext").value = a.link_text; $("a-bonus").value = a.bonus; setAccent(a.accent); window.scrollTo({ top: 0, behavior: "smooth" });
+}
+async function loadHistory() {
+  try {
+    const r = await Api.get("/api/admin/announcements"); rows = r.history; audience = r.audience; maxBonus = r.max_bonus; preview();
+    $("hist").innerHTML = r.history.length ? `<table class="tight"><thead><tr><th>Announcement</th><th>Sent</th><th>Bonus</th><th>Read</th><th>Paid out</th><th></th></tr></thead><tbody>` + r.history.map((a, i) => `
+      <tr><td>${esc(a.icon)} <strong>${esc(a.title)}</strong> ${a.active ? `<span class="badge-pill">showing now</span>` : ""}</td>
+      <td class="small-text">${new Date(a.created_at + "Z").toLocaleString()}</td><td>${a.bonus ? money(a.bonus) : "-"}</td>
+      <td>${a.seen} / ${a.eligible}</td><td>${money(a.paid)}</td>
+      <td><div class="chip-row"><button class="btn small secondary" onclick="reuse(${i})">Reuse</button>${a.active ? `<button class="btn small danger" onclick="retire(${a.id})">Stop showing</button>` : ""}</div></td></tr>`).join("") + `</tbody></table>`
+      : "<p class='small-text'>Nothing published yet.</p>";
+  } catch (e) { $("hist").textContent = e.message; }
+}
+render().then(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get("template") && TEMPLATES[q.get("template")]) useTemplate(q.get("template"), q.get("name") || undefined);
+});
+</script>
+</body>
+</html>

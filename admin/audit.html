@@ -15,6 +15,10 @@
 <script>
 renderAdminShell("audit.html");
 let page = 1;
+function filterAudit() {
+  const q = document.getElementById("audit-filter").value.trim().toLowerCase();
+  document.querySelectorAll("#admin-content tbody tr").forEach(tr => { tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? "" : "none"; });
+}
 async function load() {
   const content = document.getElementById("admin-content");
   try {
@@ -22,6 +26,7 @@ async function load() {
     content.innerHTML = `
       <h2 style="margin-top:0;">Audit log</h2>
       <p class="subtitle">Every admin action, newest first. Nothing here is ever edited or deleted.</p>
+      <input id="audit-filter" placeholder="Search this page (a name, an action, a coin...)" oninput="filterAudit()" style="max-width:380px;margin-bottom:.6rem;">
       <table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>
       ${rows.map(r => `<tr><td>${new Date(r.ts).toLocaleString()}</td><td>${esc(r.actor_label)}</td>
         <td>${r.action}${r.is_sandbox ? ' <span class="badge-pill">sandbox</span>' : ''}</td><td>${esc(r.details)}</td></tr>`).join("") || `<tr><td colspan="4">Nothing logged yet.</td></tr>`}
