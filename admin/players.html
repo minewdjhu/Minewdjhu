@@ -187,6 +187,15 @@ async function showActivity(id, name) {
     $("act-body").innerHTML = t.length ? `<table class="tight"><tbody>${t.map(x => `<tr><td class="${x.side === "buy" ? "pct-up" : "pct-down"}">${x.side}</td><td>${x.shares.toFixed(2)} ${esc(x.symbol)}</td><td class="price">${money(x.price)}</td><td>${new Date(x.ts + "Z").toLocaleString()}</td></tr>`).join("")}</tbody></table>` : "No trades yet."; }
   catch (e) { $("act-body").textContent = e.message; }
 }
+async function showClashes() {
+  try {
+    const r = await Api.get("/api/admin/players/name-clashes");
+    if (!r.clashes.length) return;
+    const el = document.createElement("div"); el.className = "alert"; el.style.margin = ".6rem 0";
+    el.innerHTML = `⚠️ Some accounts have names that differ only by capital letters (from before names stopped being case sensitive): <strong>${r.clashes.map(g => g.map(esc).join(" / ")).join("; ")}</strong>. Each can still log in by typing their exact name. You can rename one from the Rename button.`;
+    document.getElementById("admin-content").prepend(el);
+  } catch (e) { /* not important */ }
+}
 async function load() {
   try {
     status = await Api.get("/api/admin/bots/status"); drawControls();
@@ -215,5 +224,5 @@ async function load() {
           <button class="btn small danger" onclick="retire(${b.id})">Retire</button>`}</div></td></tr>`).join("") || `<tr><td colspan="9">No bots yet. Add one above.</td></tr>`;
   } catch (e) { showError($("error"), e); }
 }
-load();
+load().then(showClashes);
 </script></body></html>

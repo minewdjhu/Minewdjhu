@@ -20,8 +20,8 @@ async function act(fn) { try { await fn(); await render(); } catch (e) { note(e.
 
 async function render() {
   const content = $("admin-content");
-  let s, m, d, qc, eh, rn;
-  try { [s, m, d, qc, eh, rn] = await Promise.all([Api.get("/api/admin/seasons"), Api.get("/api/admin/maintenance"), Api.get("/api/admin/discord-digest"), Api.get("/api/admin/quests-config"), Api.get("/api/admin/economy-health"), Api.get("/api/admin/rename-settings")]); }
+  let s, m, d, qc, eh, rn, fs;
+  try { [s, m, d, qc, eh, rn, fs] = await Promise.all([Api.get("/api/admin/seasons"), Api.get("/api/admin/maintenance"), Api.get("/api/admin/discord-digest"), Api.get("/api/admin/quests-config"), Api.get("/api/admin/economy-health"), Api.get("/api/admin/rename-settings"), Api.get("/api/admin/friends-settings")]); }
   catch (err) { content.innerHTML = `<div class="alert error">${esc(err.message)}</div>`; return; }
   const keepNote = $("note") && !$("note").classList.contains("hidden") ? { cls: $("note").className, txt: $("note").textContent } : null;
   content.innerHTML = `
@@ -73,6 +73,24 @@ async function render() {
   </div>
 
   <div class="card" style="margin-bottom:1rem;">
+    <h2 style="margin-top:0;">👥 Friends</h2>
+    <p class="small-text">Friends add small extras on top of the game. MWD rewards only start once the accounts and the friendship are 24 hours old, and every payout is counted in Economy health.</p>
+    <div class="switch-row"><span>Friends are on</span><label class="check"><input type="checkbox" id="f-enabled" ${fs.enabled ? "checked" : ""}> On</label></div>
+    <div class="switch-row"><span>Sending MWD to a friend is free of the transfer fee</span><label class="check"><input type="checkbox" id="f-fee" ${fs.fee_free ? "checked" : ""}> On</label></div>
+    <div class="form-grid">
+      <label>Most friends a player can have<input type="number" id="f-max" min="1" max="500" value="${fs.max_friends}"></label>
+      <label>Spark gift to the friend (MWD)<input type="number" id="f-spark" min="0" step="1" value="${fs.spark_reward}"></label>
+      <label>Most paid sparks a player can receive a day<input type="number" id="f-cap" min="0" value="${fs.spark_receive_cap}"></label>
+      <label>Daily bonus added per friend (MWD)<input type="number" id="f-per" min="0" step="1" value="${fs.daily_bonus_per_friend}"></label>
+      <label>...up to a total of (MWD)<input type="number" id="f-bcap" min="0" step="1" value="${fs.daily_bonus_cap}"></label>
+      <label>Duo quest reward (MWD)<input type="number" id="f-duo" min="0" step="1" value="${fs.duo_reward}"></label>
+      <label>Duo quest: trades between the two<input type="number" id="f-target" min="2" value="${fs.duo_target}"></label>
+      <label>Duo quest: trades each must make<input type="number" id="f-each" min="1" value="${fs.duo_min_each}"></label></div>
+    <p class="small-text">Friendship levels add 15% to sparks and duo rewards for each level above the first. So far friends have paid out about <strong>${money(eh.friends_issued)} MWD</strong>.</p>
+    <div class="chip-row" style="margin-top:.6rem;"><button class="btn small" onclick="saveFriends()">Save</button></div>
+  </div>
+
+  <div class="card" style="margin-bottom:1rem;">
     <h2 style="margin-top:0;">✏️ Player usernames</h2>
     <p class="small-text">Players can change their own username from their Account page (they need their PIN). You can always rename anyone yourself from Players &amp; Bots, with no waiting period.</p>
     <div class="switch-row"><span>Let players change their own username</span><label class="check"><input type="checkbox" id="rn-on" ${rn.self_rename ? "checked" : ""}> On</label></div>
@@ -93,6 +111,7 @@ async function render() {
 
   <div class="card" style="margin-bottom:1rem;">
     <h2 style="margin-top:0;">💾 Backups</h2>
+    <p class="small-text">🔑 <strong>${m.logins_active.toLocaleString()}</strong> player logins are active right now (${m.logins_expiring_7d} end within a week unless the player visits). A login lasts ${m.login_days} days and renews every visit. If that number ever suddenly drops, tell me.</p>
     <p class="small-text">The database is ${m.database_kb.toLocaleString()} KB. The server also backs up by itself and keeps the newest ${m.keep}. Back up by hand before anything big (a new season, transferring or deleting players).</p>
     <div class="chip-row"><button class="btn small" onclick="backupNow()">Back up now</button></div>
     <table class="tight" style="margin-top:.6rem;"><thead><tr><th>File</th><th>Size</th><th>Made</th></tr></thead>
@@ -126,6 +145,10 @@ function saveDigest() { act(async () => { const r = await Api.post("/api/admin/d
 function sendDigestNow() { if (!confirm("Post a market update to Discord now?")) return; act(async () => { await Api.post("/api/admin/discord-digest/send-now"); note("Sent. It appears in your markets channel in a moment."); }); }
 function saveQuests() { act(async () => { const r = await Api.post("/api/admin/quests-config", { enabled: $("q-on").checked, reward_mult: +$("q-mult").value }); note(r.enabled ? `Daily quests are on (rewards x${r.reward_mult}).` : "Daily quests are off."); }); }
 function saveRename() { act(async () => { const r = await Api.post("/api/admin/rename-settings", { self_rename: $("rn-on").checked, cooldown_days: +$("rn-days").value }); note(r.self_rename ? `Players can rename themselves (wait ${r.cooldown_days} days between changes).` : "Players can no longer rename themselves."); }); }
+function saveFriends() { act(async () => {
+  const r = await Api.post("/api/admin/friends-settings", { enabled: $("f-enabled").checked, fee_free: $("f-fee").checked, max_friends: +$("f-max").value, spark_reward: +$("f-spark").value, spark_receive_cap: +$("f-cap").value,
+    daily_bonus_per_friend: +$("f-per").value, daily_bonus_cap: +$("f-bcap").value, duo_reward: +$("f-duo").value, duo_target: +$("f-target").value, duo_min_each: +$("f-each").value });
+  note(r.enabled ? "Friends settings saved." : "Friends are switched off."); }); }
 function backupNow() { act(async () => { const r = await Api.post("/api/admin/maintenance/backup"); note("Backup saved: " + r.file); }); }
 render();
 </script>
