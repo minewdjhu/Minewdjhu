@@ -407,3 +407,8 @@ body.ann-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .ann-backdrop, .ann-card { animation: none; } }
 
 .quote-line { margin-top: 0.45rem; min-height: 1.3em; opacity: 0.85; }
+
+/* ---------- friends ---------- */
+.friend-card { margin-bottom: 0.7rem; }
+.xp-track { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.10); overflow: hidden; }
+.xp-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--emerald, #6ee7b7), var(--amber, #fbbf24)); transition: width .4s; }
