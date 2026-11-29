@@ -10,7 +10,8 @@
 <div id="nav"></div>
 <main class="page">
   <h1>Leaderboard</h1>
-  <p class="lede">Ranked by net worth (wallet + bank + portfolio).</p>
+  <p class="lede">Ranked by net worth (wallet + bank + portfolio). <a href="friends.html#leaderboard" id="friends-lb-link" class="hidden">👥 See just your friends</a></p>
+  <script>document.addEventListener("DOMContentLoaded", () => { if (typeof Auth !== "undefined" && Auth.isLoggedIn() && !Auth.isAdmin()) document.getElementById("friends-lb-link").classList.remove("hidden"); });</script>
   <table><thead><tr><th>#</th><th>Player</th><th>Net worth</th></tr></thead>
     <tbody id="rows"><tr><td colspan="3">Loading…</td></tr></tbody></table>
 </main>

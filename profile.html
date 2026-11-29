@@ -86,7 +86,36 @@ async function render() {
     } catch (e) { body.textContent = "Couldn't load the history."; historyLoaded = false; }
   });
 }
-render();
+
+// --- friend panel: add a friend, answer a request, or (for friends) see the friendship at a glance ---
+async function showFriendBox() {
+  if (isOwn || !Auth.isLoggedIn() || Auth.isAdmin()) return;
+  let r;
+  try { r = await Api.get(`/api/friends/with/${encodeURIComponent(viewingUsername)}`); } catch (e) { return; }
+  if (!["none", "outgoing", "incoming", "friends"].includes(r.relation)) return;
+  const box = document.createElement("div"); box.className = "card"; box.id = "friend-box"; box.style.margin = "0.8rem 0";
+  const redraw = () => { document.getElementById("friend-box").remove(); showFriendBox(); };
+  const act = (path, body) => async () => { try { await Api.post(path, body); } catch (e) { alert(e.message); } redraw(); if (typeof refreshFriendDot === "function") refreshFriendDot(); };
+  if (r.relation === "none") box.innerHTML = `<div class="card-row" style="margin:0;"><span>👥 Not friends yet</span><button class="btn small" id="fb-add">➕ Add friend</button></div>`;
+  else if (r.relation === "outgoing") box.innerHTML = `<div class="card-row" style="margin:0;"><span>⏳ Friend request sent</span><button class="btn small secondary" id="fb-cancel">Cancel request</button></div>`;
+  else if (r.relation === "incoming") box.innerHTML = `<div class="card-row" style="margin:0;"><span>👋 <strong>${esc(viewingUsername)}</strong> sent you a friend request</span><span class="chip-row"><button class="btn small" id="fb-accept">Accept</button><button class="btn small secondary" id="fb-decline">Decline</button></span></div>`;
+  else {
+    const f = r.friend, span = f.next_at ? f.next_at - f.level_start : 1, pct = f.next_at ? Math.min(100, Math.round((f.xp - f.level_start) / span * 100)) : 100;
+    box.innerHTML = `<div class="card-row" style="margin:0;"><span><strong>${f.emoji} ${esc(f.level_name)}</strong> &middot; friends for ${Math.max(1, Math.floor((Date.now() - new Date(f.since + "Z")) / 86400000))} days</span>
+      <span class="chip-row"><button class="btn small" id="fb-spark" ${f.spark_sent_today ? "disabled" : ""}>${f.spark_sent_today ? "✨ Spark sent" : "✨ Send a spark"}</button><a class="btn small secondary" href="friends.html">Friends</a></span></div>
+      <div class="xp-track" style="margin-top:.5rem;"><div class="xp-fill" style="width:${pct}%"></div></div>
+      <div class="small-text" style="margin-top:.3rem;">${f.xp} XP${f.next_at ? ` &middot; ${f.next_at - f.xp} to the next level` : ""} &middot; 🔥 ${f.streak}-day streak &middot; 🎯 ${f.quests_today}/3 quests today &middot; friends only see this</div>`;
+  }
+  const content = document.getElementById("profile-content") || document.getElementById("content") || document.querySelector("main");
+  const h1 = content.querySelector("h1"); (h1 && h1.parentNode ? h1.parentNode : content).insertBefore(box, h1 ? h1.nextSibling : content.firstChild);
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
+  on("fb-add", act("/api/friends/request", { username: viewingUsername }));
+  on("fb-cancel", act(`/api/friends/requests/${r.request_id}/cancel`));
+  on("fb-accept", act(`/api/friends/requests/${r.request_id}/accept`));
+  on("fb-decline", act(`/api/friends/requests/${r.request_id}/decline`));
+  on("fb-spark", act("/api/friends/spark", { username: viewingUsername }));
+}
+render().then(showFriendBox);
 </script>
 </body>
 </html>

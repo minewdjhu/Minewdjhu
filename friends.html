@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Friends | Minewdjhu</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page">
+  <h1>👥 Friends</h1>
+  <p class="lede">Play together, level up your friendships and earn little perks. Nothing here is needed to play, it's all extra.</p>
+  <div id="error" class="alert error hidden"></div><div id="success" class="alert success hidden"></div>
+  <div id="content">Loading…</div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+Auth.requireLogin();
+const $ = id => document.getElementById(id);
+function ok(msg) { const el = $("success"); el.textContent = msg; el.classList.remove("hidden"); setTimeout(() => el.classList.add("hidden"), 5000); }
+function bad(e) { showError($("error"), e); }
+function ago(iso) {
+  if (!iso) return "a while ago";
+  const s = Math.max(0, (Date.now() - new Date(iso + "Z")) / 1000);
+  if (s < 90) return "just now"; if (s < 3600) return Math.floor(s / 60) + " min ago"; if (s < 86400) return Math.floor(s / 3600) + " h ago"; return Math.floor(s / 86400) + " d ago";
+}
+async function run(fn, msg) { clearError($("error")); try { const r = await fn(); if (msg) ok(typeof msg === "function" ? msg(r) : msg); } catch (e) { bad(e); } await load(); if (typeof refreshFriendDot === "function") refreshFriendDot(); if (typeof scheduleBalanceRefresh === "function") scheduleBalanceRefresh(); }
+
+function friendCard(f) {
+  const span = f.next_at ? f.next_at - f.level_start : 1, into = f.next_at ? f.xp - f.level_start : 1, pct = f.next_at ? Math.min(100, Math.round(into / span * 100)) : 100;
+  return `<div class="card friend-card">
+    <div style="display:flex;justify-content:space-between;gap:.8rem;flex-wrap:wrap;align-items:center;">
+      <div><strong style="font-size:1.05rem;"><a href="profile.html?username=${encodeURIComponent(f.username)}">${esc(f.name)}</a></strong>
+        <span class="badge-pill" title="Friendship level">${f.emoji} ${esc(f.level_name)}</span>
+        <div class="small-text">Seen ${ago(f.last_seen)} &middot; 🔥 ${f.streak}-day streak &middot; 🎯 ${f.quests_today}/3 quests today &middot; friends for ${Math.max(1, Math.floor((Date.now() - new Date(f.since + "Z")) / 86400000))} d</div></div>
+      <div class="chip-row">
+        <button class="btn small" ${f.spark_sent_today ? "disabled" : ""} onclick="spark('${esc(f.username)}')">${f.spark_sent_today ? "✨ Spark sent" : "✨ Send a spark"}</button>
+        <a class="btn small secondary" href="wallet.html">💸 Send MWD (no fee)</a>
+        <button class="btn small secondary" onclick="removeFriend('${esc(f.username)}')">Remove</button></div></div>
+    <div class="xp-track" style="margin-top:.6rem;" title="${f.xp} XP"><div class="xp-fill" style="width:${pct}%"></div></div>
+    <div class="small-text">${f.xp} XP ${f.next_at ? `&middot; ${f.next_at - f.xp} to the next level` : "&middot; top level!"}${f.spark_from_them_today ? " &middot; ✨ they sparked you today" : ""}${f.established ? "" : " &middot; <span style='opacity:.7'>MWD perks with this friend unlock after 24 hours</span>"}</div>
+  </div>`;
+}
+
+async function load() {
+  let o, d, lb;
+  try { [o, d, lb] = await Promise.all([Api.get("/api/friends"), Api.get("/api/friends/duo"), Api.get("/api/friends/leaderboard")]); }
+  catch (e) { $("content").innerHTML = ""; bad(e); return; }
+  if (!o.enabled) { $("content").innerHTML = `<div class="card">Friends are taking a break right now. Check back soon.</div>`; return; }
+  const s = o.settings;
+  $("content").innerHTML = `
+  <div class="card" style="margin-bottom:1rem;">
+    <strong>Add a friend</strong>
+    <form id="add-form" style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.5rem;">
+      <input id="add-name" placeholder="Their username (capital letters don't matter)" maxlength="20" autocomplete="off" style="flex:1;min-width:14rem;">
+      <button class="btn" type="submit">Send request</button></form>
+    <div class="small-text" style="margin-top:.4rem;">You can also press <strong>Add friend</strong> on anyone's profile.</div>
+  </div>
+
+  ${o.incoming.length ? `<div class="card" style="margin-bottom:1rem;border-color:var(--amber);"><strong>👋 Friend requests (${o.incoming.length})</strong>
+    ${o.incoming.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-top:.6rem;">
+      <span><a href="profile.html?username=${encodeURIComponent(r.username)}"><strong>${esc(r.name)}</strong></a> wants to be your friend</span>
+      <span class="chip-row"><button class="btn small" onclick="answer(${r.id}, 'accept')">Accept</button><button class="btn small secondary" onclick="answer(${r.id}, 'decline')">Decline</button></span></div>`).join("")}</div>` : ""}
+
+  ${o.outgoing.length ? `<div class="card" style="margin-bottom:1rem;"><strong>⏳ Waiting for an answer</strong>
+    ${o.outgoing.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-top:.5rem;"><span>${esc(r.name)} <span class="small-text">(sent ${ago(r.created_at)})</span></span>
+      <button class="btn small secondary" onclick="answer(${r.id}, 'cancel')">Cancel</button></div>`).join("")}</div>` : ""}
+
+  <div class="card" style="margin-bottom:1rem;">
+    <strong>🎯 Duo quest</strong>
+    <p class="small-text" style="margin:.3rem 0 .6rem;">Trade with a friend today: you each make <strong>${d.min_each}+ trades</strong> and make <strong>${d.target}</strong> between you, then collect a reward. One duo reward per day. You've made <strong>${d.my_trades}</strong> trade${d.my_trades === 1 ? "" : "s"} today.</p>
+    ${d.claimed ? `<div class="alert success" style="margin:0;">✅ Collected today (with ${esc(d.claimed_with)}). Back tomorrow!</div>`
+      : d.friends.length ? d.friends.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-top:.4rem;">
+          <span>${esc(x.name)} <span class="small-text">${x.their_trades} trade${x.their_trades === 1 ? "" : "s"} today</span></span>
+          ${x.ready ? `<button class="btn small" onclick="claimDuo('${esc(x.username)}')">Collect ${x.reward} MWD</button>` : `<span class="small-text">Reward: ${x.reward} MWD</span>`}</div>`).join("")
+      : `<span class="small-text">Add a friend to play duo quests.</span>`}
+  </div>
+
+  <h2>Your friends (${o.friends.length})</h2>
+  ${o.friends.length ? o.friends.map(friendCard).join("") : `<div class="card">No friends yet. Send a request above, or find someone on the <a href="players.html">Players page</a>.</div>`}
+
+  <h2 id="leaderboard">🏆 Friends leaderboard</h2>
+  <table><thead><tr><th>#</th><th>Player</th><th>Net worth</th><th>Streak</th><th>Quests today</th></tr></thead><tbody>
+    ${lb.rows.map(r => `<tr class="${r.is_me ? "row-you" : ""}"><td>${r.rank}</td><td><a href="profile.html?username=${encodeURIComponent(r.username)}">${esc(r.name)}</a>${r.is_me ? " <span class='small-text'>(you)</span>" : ""}</td><td class="price">${money(r.net_worth)} MWD</td><td>🔥 ${r.streak}</td><td>${r.quests_today}/3</td></tr>`).join("")}</tbody></table>
+
+  <details class="card" style="margin-top:1rem;"><summary><strong>What do friends give me?</strong></summary>
+    <ul style="margin:.6rem 0 0 1.1rem;">
+      <li><strong>Friendship levels:</strong> ${o.levels.map(l => `${l.emoji} ${l.name} (${l.xp}+ XP)`).join(" &rarr; ")}. Each level adds <strong>15%</strong> to the friend rewards below. Sparks and duo quests earn XP.</li>
+      <li><strong>✨ Sparks:</strong> send one to each friend every day. They get <strong>${s.spark_reward} MWD</strong> (up to ${s.spark_receive_cap} sparks a day), and you both gain XP.</li>
+      <li><strong>🎯 Duo quest:</strong> a daily reward of <strong>${s.duo_reward} MWD</strong> for trading together.</li>
+      <li><strong>🎁 Friend bonus:</strong> every established friend adds <strong>${s.daily_bonus_per_friend} MWD</strong> to your daily bonus (up to ${s.daily_bonus_cap}). ${o.daily_bonus > 0 ? `Yours is <strong>+${o.daily_bonus}</strong> right now.` : ""}</li>
+      <li><strong>💸 No fees</strong> when you send MWD to a friend.</li>
+      <li><strong>🏅 Badges:</strong> <em>I Have Some Friends</em>, <em>Social Butterfly</em> (5 friends) and <em>Besties</em> (reach that level).</li>
+      <li class="small-text">MWD rewards start once your accounts and the friendship are 24 hours old. Everything else works straight away.</li></ul></details>`;
+  $("add-form").addEventListener("submit", e => { e.preventDefault(); const v = $("add-name").value.trim(); if (v) run(() => Api.post("/api/friends/request", { username: v }), r => r.became_friends ? `You and ${r.username} are friends now!` : `Request sent to ${r.username}.`); });
+}
+function answer(id, what) { run(() => Api.post(`/api/friends/requests/${id}/${what}`), what === "accept" ? "You're friends now! 🎉" : what === "decline" ? "Declined." : "Cancelled."); }
+function spark(name) { run(() => Api.post("/api/friends/spark", { username: name }), r => `✨ Spark sent to ${r.to}!` + (r.friend_got ? ` They got ${r.friend_got} MWD.` : "")); }
+function removeFriend(name) { if (confirm(`Remove ${name} from your friends? You'll lose your friendship XP together.`)) run(() => Api.post("/api/friends/remove", { username: name }), "Removed."); }
+function claimDuo(name) { run(() => Api.post("/api/friends/duo/claim", { username: name }), r => `🎯 +${r.reward} MWD for your duo quest with ${r.with}!`); }
+load().then(() => { if (location.hash === "#leaderboard") { const el = document.getElementById("leaderboard"); if (el) el.scrollIntoView(); } });
+</script>
+</body>
+</html>

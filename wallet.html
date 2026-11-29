@@ -67,7 +67,7 @@ function drawSummary() {
     <div class="stat-tile"><div class="label">You owe</div><div class="value ${W.owed > 0 ? "pct-down" : ""}">${money(W.owed)}</div><div class="small-text">can send: ${money(W.sendable)}</div></div>
     <div class="stat-tile"><div class="label">Credit record</div><div class="value" style="font-size:1.1rem;">${c.paid_on_time} on time · ${c.paid_late} late</div><div class="small-text">${c.overdue_now ? `<span class="pct-down">${c.overdue_now} overdue now</span>` : "nothing overdue"}</div></div>`;
   const d = W.daily;
-  $("daily-card").innerHTML = `<div class="card-row" style="margin:0;"><div><strong>🎁 Daily bonus: ${money(d.amount)} MWD</strong><div class="small-text">${d.can_claim ? "Ready to claim. It's yours to keep, even if you owe a loan." : esc(d.reason || "")}</div></div>
+  $("daily-card").innerHTML = `<div class="card-row" style="margin:0;"><div><strong>🎁 Daily bonus: ${money(d.amount)} MWD${d.friend_bonus ? ` <span class="small-text">(${money(d.base_amount)} + ${money(d.friend_bonus)} from your friends)</span>` : ""}</strong><div class="small-text">${d.can_claim ? "Ready to claim. It's yours to keep, even if you owe a loan." : esc(d.reason || "")}</div></div>
     <button class="btn" ${d.can_claim ? "" : "disabled"} onclick="act(async () => { const r = await Api.post('/api/wallet/daily'); say('Claimed ' + money(r.amount) + ' MWD.'); })">Claim</button></div>`;
   const s = W.send;
   $("send-limits").textContent = s.enabled ? `· sent ${money(s.sent_today)} of ${money(s.daily_cap)} today${s.fee_pct ? ` · ${s.fee_pct}% fee` : ""}` : "· switched off right now";

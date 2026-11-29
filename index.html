@@ -25,6 +25,7 @@
     </div>
   </section>
 
+  <div id="friends-card" class="card hidden" style="margin-bottom:1rem;border-color:var(--amber);"></div>
   <div id="quests-card" class="card hidden" style="margin-bottom:1rem;"></div>
 
   <div id="welcome-back" class="card welcome hidden"></div>
@@ -106,6 +107,17 @@ async function load() {
   } catch (e) { /* non-fatal */ }
 }
 load();
+
+(async () => {   // someone asked to be your friend: say so on the home page
+  if (!Auth.isLoggedIn() || Auth.isAdmin()) return;
+  try {
+    const r = await Api.get("/api/friends/summary");
+    if (!r.incoming) return;
+    const box = document.getElementById("friends-card");
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;"><strong>👋 You have ${r.incoming} friend request${r.incoming === 1 ? "" : "s"} waiting</strong><a class="btn small" href="friends.html">See ${r.incoming === 1 ? "it" : "them"}</a></div>`;
+    box.classList.remove("hidden");
+  } catch (e) { /* the home page works without it */ }
+})();
 
 (async () => {   // today's quests, right on the home page for logged-in players
   if (!Auth.isLoggedIn() || Auth.isAdmin()) return;
