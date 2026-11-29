@@ -76,7 +76,8 @@ const Api = {
       try { data = JSON.parse(text); } catch (e) { data = null; }
     }
 
-    if (resp.status === 401 && path !== "/api/auth/login") {
+    // Only sign the player out when the server says their login itself is no good, never for some other 401 (like a wrong PIN on a form).
+    if (resp.status === 401 && path !== "/api/auth/login" && /log in/i.test((data && data.error) || "")) {
       Auth.clearSession();
     }
 
@@ -158,6 +159,7 @@ function renderNav() {
         ${link("events.html", "Events")}
         ${link("news.html", "News")}
         ${link("players.html", "Players")}
+        ${loggedIn && !Auth.isAdmin() ? link("friends.html", `👥 Friends<span class="nav-dot hidden" id="friend-dot"></span>`) : ""}
         ${loggedIn && !Auth.isAdmin() ? link("quests.html", `🎯 Quests<span class="nav-dot hidden" id="quest-dot"></span>`) : ""}
         <details class="nav-more"><summary>More</summary><div>
           ${link("wallet.html", "Wallet &amp; loans")}
@@ -179,7 +181,7 @@ function renderNav() {
       </div>
     </div>
     <div id="live-banner" class="live-banner hidden"></div>`;
-  if (loggedIn) { refreshBell(); refreshBalance(); startBalancePolling(); refreshQuestBadge(); showAnnouncementIfAny(); }
+  if (loggedIn) { refreshBell(); refreshBalance(); startBalancePolling(); refreshQuestBadge(); refreshFriendDot(); showAnnouncementIfAny(); }
   refreshLiveBanner();
 }
 
@@ -305,6 +307,17 @@ async function showAnnouncementIfAny() {
     const r = await Api.get("/api/announcements/current");
     if (r.announcement) openAnnouncementModal(r.announcement);
   } catch (e) { /* the site works fine without it */ }
+}
+
+// A small number on the Friends link when someone has sent you a friend request.
+async function refreshFriendDot() {
+  const dot = document.getElementById("friend-dot");
+  if (!dot || !Auth.isLoggedIn() || Auth.isAdmin()) return;
+  try {
+    const r = await Api.get("/api/friends/summary");
+    dot.textContent = r.incoming || "";
+    dot.classList.toggle("hidden", !r.incoming);
+  } catch (e) { /* never block a page on this */ }
 }
 
 // A small dot on the Quests link when there is something to collect.
