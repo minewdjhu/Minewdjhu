@@ -20,7 +20,7 @@
 <script src="js/api.js"></script>
 <script>
 Auth.requireLogin();
-const ICONS = { achievement: "&#127941;", market: "&#128200;", news: "&#128240;", event: "&#127881;", bank: "&#127974;", account: "&#128100;", creator: "&#127775;" };
+const ICONS = { achievement: "&#127941;", market: "&#128200;", news: "&#128240;", event: "&#127881;", bank: "&#127974;", account: "&#128100;", creator: "&#127775;", group: "&#129309;", duel: "&#9876;&#65039;", room: "&#127183;", gift: "&#127873;" };
 async function load() {
   try {
     const rows = await Api.get("/api/notifications?limit=100");

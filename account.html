@@ -11,17 +11,27 @@
 <main class="page">
   <h1>Account settings</h1>
 
-  <h2>Profile customization</h2>
+  <h2>Appearance &amp; app</h2>
+  <div class="card">
+    <div class="opt-row"><div><strong>Colour mode</strong><div class="mini">Dark is the classic look. "Match my device" follows your phone or computer.</div></div>
+      <select id="pref-mode" style="max-width:190px"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Match my device</option></select></div>
+    <div class="opt-row"><div><strong>Reduce animations</strong><div class="mini">Stops moving borders, backgrounds and effects. Easier on the eyes and your battery.</div></div>
+      <label class="mini"><input type="checkbox" id="pref-reduce"> On</label></div>
+    <div class="opt-row"><div><strong>Bottom tab bar (phones)</strong><div class="mini">Home, Markets, Casino, Friends and Me along the bottom. "Automatic" turns it on when the site is opened from your home screen.</div></div>
+      <select id="pref-tabbar" style="max-width:190px"><option value="auto">Automatic</option><option value="on">Always on</option><option value="off">Off (top menu)</option></select></div>
+    <div class="opt-row" id="install-row"><div><strong>📲 Put it on your home screen</strong><div class="mini" id="install-note">Opens full screen like an app. No app store needed.</div><div id="install-hint"></div></div>
+      <button class="btn small" id="install-btn-account">Add to home screen</button></div>
+  </div>
+
+  <h2>Profile</h2>
   <div id="custom-error" class="alert error hidden"></div>
   <form class="stacked" id="custom-form">
     <label>Display name<input type="text" id="display_name" maxlength="40"></label>
     <label>Title<input type="text" id="title" maxlength="40" placeholder="e.g. Market Watcher"></label>
-    <label>Theme
-      <select id="theme"><option value="default">Default</option><option value="midnight">Midnight</option><option value="sunrise">Sunrise</option><option value="forest">Forest</option><option value="neon">Neon</option></select>
-    </label>
-    <label>Border
-      <select id="border"><option value="default">Default</option><option value="bronze">Bronze</option><option value="silver">Silver</option><option value="gold">Gold</option><option value="diamond">Diamond</option></select>
-    </label>
+    <label>Bio <span class="mini" id="bio-count">0 / 160</span><textarea id="bio" rows="3" maxlength="160" placeholder="A line or two about you. Plain text only."></textarea></label>
+    <label class="mini" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="friends_private"> Keep my friends list private (only you will see it on your profile)</label>
+    <div class="grid cols-3" id="equip-grid"></div>
+    <p class="mini">Want more looks? The <a href="shop.html">Shop</a> has a Customisation tab. Anything you buy or are gifted shows up in these lists.</p>
     <button class="btn" type="submit">Save</button>
   </form>
 
@@ -52,13 +62,29 @@
 <script>
 Auth.requireLogin();
 
+const KIND_LABELS = { avatar: "Avatar", border: "Profile frame", background: "Card background", theme: "Colour theme", name_fx: "Name effect", site_bg: "Site background (only you see it)" };
+let CAT = null;
+function optionLabel(kind, value) {
+  if (value === "default") return "Default";
+  const it = CAT.items.find(i => i.key === kind + ":" + value);
+  return it ? it.label : value.replace(/^preset-/, "Preset ").replace(/-/g, " ").replace(/^./, c => c.toUpperCase());
+}
 async function loadProfile() {
-  const p = await Api.get("/api/profile/me");
+  const [p, cat] = await Promise.all([Api.get("/api/profile/me"), Api.get("/api/cosmetics")]);
+  CAT = cat;
   document.getElementById("display_name").value = p.display_name || "";
   document.getElementById("title").value = p.title || "";
-  document.getElementById("theme").value = p.theme;
-  document.getElementById("border").value = p.border;
+  const ex = await Api.get("/api/profile/" + encodeURIComponent(Auth.getUsername()) + "/extras");
+  document.getElementById("bio").value = ex.bio || ""; updateBioCount();
+  document.getElementById("friends_private").checked = !!ex.friends_private;
+  const owned = new Set(cat.items.filter(i => i.owned).map(i => i.value + "|" + i.kind));
+  document.getElementById("equip-grid").innerHTML = Object.keys(KIND_LABELS).map(kind => {
+    const opts = [...cat.free[kind], ...cat.items.filter(i => i.kind === kind && i.owned).map(i => i.value)];
+    return `<label>${KIND_LABELS[kind]}<select data-kind="${kind}">${opts.map(v => `<option value="${esc(v)}" ${cat.equipped[kind] === v ? "selected" : ""}>${esc(optionLabel(kind, v))}</option>`).join("")}</select></label>`;
+  }).join("");
 }
+function updateBioCount() { const t = document.getElementById("bio"); document.getElementById("bio-count").textContent = t.value.length + " / 160"; }
+document.getElementById("bio").addEventListener("input", updateBioCount);
 loadProfile();
 
 document.getElementById("custom-form").addEventListener("submit", async (e) => {
@@ -66,15 +92,36 @@ document.getElementById("custom-form").addEventListener("submit", async (e) => {
   const errEl = document.getElementById("custom-error");
   clearError(errEl);
   try {
-    await Api.post("/api/profile/customize", {
-      display_name: document.getElementById("display_name").value.trim() || null,
-      title: document.getElementById("title").value.trim() || null,
-      theme: document.getElementById("theme").value,
-      border: document.getElementById("border").value,
-    });
+    await Api.post("/api/profile/customize", { display_name: document.getElementById("display_name").value.trim() || null, title: document.getElementById("title").value.trim() || null });
+    await Api.post("/api/profile/bio", { bio: document.getElementById("bio").value });
+    await Api.post("/api/profile/friends-privacy", { friends_private: document.getElementById("friends_private").checked });
+    for (const sel of document.querySelectorAll("#equip-grid select")) {
+      if (sel.value !== CAT.equipped[sel.dataset.kind]) await Api.post("/api/cosmetics/equip", { kind: sel.dataset.kind, value: sel.value });
+    }
+    await syncCosmetics(true);
     alert("Saved!");
+    loadProfile();
   } catch (err) { showError(errEl, err); }
 });
+
+// --- appearance preferences are stored on this device and apply straight away ---
+(function prefs() {
+  const p = Prefs.get();
+  const mode = document.getElementById("pref-mode"), red = document.getElementById("pref-reduce"), tab = document.getElementById("pref-tabbar");
+  mode.value = p.mode; red.checked = !!p.reduce; tab.value = p.tabbar;
+  mode.onchange = () => Prefs.set({ mode: mode.value });
+  red.onchange = () => Prefs.set({ reduce: red.checked });
+  tab.onchange = () => Prefs.set({ tabbar: tab.value });
+  const btn = document.getElementById("install-btn-account"), hint = document.getElementById("install-hint"), note = document.getElementById("install-note");
+  if (Install.installed()) { btn.classList.add("hidden"); note.textContent = "You're already using the home-screen version. 🎉"; return; }
+  if (!Install.isMobile()) { note.textContent = "Open this site on your phone to add it to your home screen. On a computer your browser may also offer an Install button in the address bar."; btn.classList.add("hidden"); return; }
+  btn.onclick = async () => {
+    const r = await Install.prompt();
+    if (r === "ios") hint.innerHTML = Install.hintHtml();
+    else if (r === "manual") hint.innerHTML = `<div class="ios-steps">Open your browser's menu (the three dots) and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</div>`;
+  };
+  if (Install.isIOS()) hint.innerHTML = Install.hintHtml();
+})();
 
 async function loadDiscord() {
   const el = document.getElementById("discord-section");

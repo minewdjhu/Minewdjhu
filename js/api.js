@@ -7,6 +7,25 @@
 // Pages inside /admin/ need "../" in front of links to the main site.
 const ROOT = window.location.pathname.includes("/admin/") ? "../" : "";
 
+// --- Update 6: player preferences (light theme, reduce animations, tab bar) and personal cosmetics, applied before the page draws ---
+const Prefs = {
+  KEY: "mwd_prefs",
+  get() { try { return Object.assign({ mode: "dark", reduce: false, tabbar: "auto" }, JSON.parse(localStorage.getItem(this.KEY) || "{}")); } catch (e) { return { mode: "dark", reduce: false, tabbar: "auto" }; } },
+  set(patch) { try { localStorage.setItem(this.KEY, JSON.stringify(Object.assign(this.get(), patch))); } catch (e) {} this.apply(); },
+  isStandalone() { return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; },
+  apply() {
+    const p = this.get(), h = document.documentElement;
+    const light = p.mode === "light" || (p.mode === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches);
+    h.setAttribute("data-mode", light ? "light" : "dark");
+    if (p.reduce) h.setAttribute("data-motion", "reduced"); else h.removeAttribute("data-motion");
+    h.setAttribute("data-tabbar", (p.tabbar === "on" || (p.tabbar === "auto" && this.isStandalone())) ? "on" : "off");
+    let cx = {}; try { cx = JSON.parse(localStorage.getItem("mwd_cx") || "{}"); } catch (e) {}
+    if (cx.theme && cx.theme !== "default") h.setAttribute("data-accent", cx.theme); else h.removeAttribute("data-accent");
+    if (cx.site_bg && cx.site_bg !== "default") h.setAttribute("data-sbg", cx.site_bg); else h.removeAttribute("data-sbg");
+  },
+};
+Prefs.apply();
+
 const Auth = {
   TOKEN_KEY: "mwd_token",
   USERNAME_KEY: "mwd_username",
@@ -160,6 +179,7 @@ function renderNav() {
         ${link("news.html", "News")}
         ${link("players.html", "Players")}
         ${loggedIn && !Auth.isAdmin() ? link("friends.html", `👥 Friends<span class="nav-dot hidden" id="friend-dot"></span>`) : ""}
+        ${loggedIn && !Auth.isAdmin() ? link("groups.html", "🤝 Groups") : ""}
         ${loggedIn && !Auth.isAdmin() ? link("quests.html", `🎯 Quests<span class="nav-dot hidden" id="quest-dot"></span>`) : ""}
         <details class="nav-more"><summary>More</summary><div>
           ${link("wallet.html", "Wallet &amp; loans")}
@@ -180,9 +200,12 @@ function renderNav() {
         `}
       </div>
     </div>
-    <div id="live-banner" class="live-banner hidden"></div>`;
-  if (loggedIn) { refreshBell(); refreshBalance(); startBalancePolling(); refreshQuestBadge(); refreshFriendDot(); showAnnouncementIfAny(); }
+    <div id="live-banner" class="live-banner hidden"></div>
+    <div id="install-banner" class="install-banner"></div>`;
+  if (loggedIn) { refreshBell(); refreshBalance(); startBalancePolling(); refreshQuestBadge(); refreshFriendDot(); showAnnouncementIfAny(); syncCosmetics(); }
   refreshLiveBanner();
+  renderInstallBanner();
+  renderTabbar();
 }
 
 // --- "Something is happening" banner (live events and open predictions) ------
@@ -369,3 +392,80 @@ function reportMilestone(kind) {
 }
 
 document.addEventListener("DOMContentLoaded", () => { renderNav(); trackExplorer(); });
+
+
+// =====================================================================================================================
+// Update 6 shared helpers
+// =====================================================================================================================
+
+// --- Personal cosmetics: the shop stylesheet, and a once-an-hour sync of the two choices that change the whole site ---------
+(function loadCosmeticsCss() {
+  if (document.getElementById("cx-css")) return;
+  const l = document.createElement("link"); l.id = "cx-css"; l.rel = "stylesheet"; l.href = ROOT + "css/cosmetics.css";
+  document.head.appendChild(l);
+})();
+async function syncCosmetics(force) {
+  try {
+    const last = Number(localStorage.getItem("mwd_cx_at") || 0);
+    if (!force && Date.now() - last < 3600 * 1000) return;
+    const c = await Api.get("/api/cosmetics/mine");
+    localStorage.setItem("mwd_cx", JSON.stringify({ theme: c.theme, site_bg: c.site_bg })); localStorage.setItem("mwd_cx_at", String(Date.now()));
+    Prefs.apply();
+  } catch (e) { /* purely cosmetic */ }
+}
+const AVATAR_EMOJI = { "preset-1": "🐱", "preset-2": "🐶", "preset-3": "🦊", "preset-4": "🐼", "preset-5": "🐸", "preset-6": "🐵", "preset-7": "🦁", "preset-8": "🐯", "preset-9": "🐨", "preset-10": "🐰", "preset-11": "🐙", "preset-12": "🦄",
+  fox: "🦊", frog: "🐸", penguin: "🐧", owl: "🦉", cactus: "🌵", ghost: "👻", robot: "🤖", alien: "👽", bull: "🐂", bear: "🐻", shark: "🦈", wizard: "🧙", ninja: "🥷", rocket: "🚀", dragon: "🐉", crown: "👑", phoenix: "🔥" };
+const AVATAR_RARITY = { owl: "common", cactus: "common", ghost: "common", fox: "common", frog: "common", penguin: "common", robot: "rare", alien: "rare", bull: "rare", bear: "rare", shark: "rare", wizard: "epic", ninja: "epic", rocket: "epic", dragon: "epic", crown: "legendary", phoenix: "legendary" };
+function cxAvatar(key, name, size) {
+  const e = AVATAR_EMOJI[key]; const r = AVATAR_RARITY[key];
+  return `<span class="cx-av ${r ? "r-" + r : ""}" style="--s:${size || 56}px" aria-hidden="true">${e ? e : esc(String(name || "?").trim().charAt(0).toUpperCase())}</span>`;
+}
+function cxName(name, fx) { return `<span class="${fx && fx !== "default" ? "cx-name-" + esc(fx) : ""}">${esc(name)}</span>`; }
+function cxCard(border, bg) { return `cx-frame ${border && border !== "default" ? "cx-border-" + esc(border) : ""} ${bg && bg !== "default" ? "cx-bg-" + esc(bg) : ""}`; }
+
+// --- Home-screen install (a PWA). Android gets the real install button; iPhone has no install prompt, so it gets a three-line hint. ----
+const Install = {
+  deferred: null,
+  isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); },
+  isMobile() { return /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); },
+  installed() { return Prefs.isStandalone(); },
+  hintHtml() { return `<div class="ios-steps"><div>1. Tap the <strong>Share</strong> button in Safari (the square with an arrow).</div><div>2. Scroll down and tap <strong>Add to Home Screen</strong>.</div><div>3. Tap <strong>Add</strong>. Minewdjhu is now on your home screen.</div></div>`; },
+  async prompt() {
+    if (this.deferred) { this.deferred.prompt(); try { await this.deferred.userChoice; } catch (e) {} this.deferred = null; renderInstallBanner(); return "prompted"; }
+    return this.isIOS() ? "ios" : "manual";
+  },
+};
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); Install.deferred = e; renderInstallBanner(); const b = document.getElementById("install-btn-account"); if (b) b.classList.remove("hidden"); });
+window.addEventListener("appinstalled", () => { Install.deferred = null; renderInstallBanner(); });
+(function pwaSetup() {
+  const add = (tag, attrs) => { const el = document.createElement(tag); for (const k in attrs) el.setAttribute(k, attrs[k]); document.head.appendChild(el); };
+  add("link", { rel: "manifest", href: ROOT + "manifest.webmanifest" });
+  add("link", { rel: "apple-touch-icon", href: ROOT + "icons/apple-touch-icon.png" });
+  add("meta", { name: "theme-color", content: "#0a0f1f" });
+  add("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
+  add("meta", { name: "apple-mobile-web-app-title", content: "Minewdjhu" });
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register(ROOT + "sw.js").catch(() => {});
+})();
+function renderInstallBanner() {
+  const el = document.getElementById("install-banner");
+  if (!el) return;
+  let dismissed = false; try { dismissed = localStorage.getItem("mwd_install_dismissed") === "1"; } catch (e) {}
+  if (dismissed || Install.installed() || !Install.isMobile() || (!Install.deferred && !Install.isIOS())) { el.classList.remove("show"); el.innerHTML = ""; return; }
+  el.innerHTML = Install.deferred
+    ? `<span>📲 Put Minewdjhu on your home screen. No app store needed.</span><button class="btn small" id="ib-install">Install</button><button class="link-btn" id="ib-x" title="Not now">&times;</button>`
+    : `<span>📲 Add Minewdjhu to your home screen:</span>${Install.hintHtml()}<button class="link-btn" id="ib-x" title="Not now">&times;</button>`;
+  el.classList.add("show");
+  const x = document.getElementById("ib-x"); if (x) x.onclick = () => { try { localStorage.setItem("mwd_install_dismissed", "1"); } catch (e) {} el.classList.remove("show"); };
+  const b = document.getElementById("ib-install"); if (b) b.onclick = () => Install.prompt();
+}
+
+// --- Bottom tab bar (phones). Switched on automatically from the home screen, or by the player in Account. ----------------
+function renderTabbar() {
+  if (document.getElementById("tabbar") || !Auth.isLoggedIn()) return;
+  const here = window.location.pathname.split("/").pop() || "index.html";
+  const tabs = [["index.html", "🏠", "Home"], ["markets.html", "📈", "Markets"], ["casino.html", "🎰", "Casino"],
+    Auth.isAdmin() ? ["admin/dashboard.html", "🛠️", "Control"] : ["friends.html", "👥", "Friends"], ["profile.html", "🙂", "Me"]];
+  const bar = document.createElement("nav"); bar.id = "tabbar"; bar.setAttribute("aria-label", "Main");
+  bar.innerHTML = tabs.map(([href, ico, label]) => `<a href="${ROOT}${href}" class="${here === href ? "current" : ""}"><span class="ico">${ico}</span><span>${label}</span></a>`).join("");
+  document.body.appendChild(bar);
+}

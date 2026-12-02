@@ -21,10 +21,12 @@
     </div>
     <div class="quick-links">
       <a href="markets.html">📈 Markets</a><a href="bank.html">🏦 Bank</a><a href="casino.html">🎰 Casino</a><a href="predictions.html">🔮 Predictions</a>
-      <a href="wallet.html">👛 Wallet</a><a href="shop.html">🛍️ Shop</a><a href="events.html">🎉 Events</a><a href="players.html">👥 Players &amp; bots</a><a href="leaderboard.html">🏆 Leaderboard</a>
+      <a href="wallet.html">👛 Wallet</a><a href="shop.html">🛍️ Shop</a><a href="groups.html">🤝 Groups</a><a href="events.html">🎉 Events</a><a href="players.html">👥 Players &amp; bots</a><a href="leaderboard.html">🏆 Leaderboard</a>
     </div>
   </section>
 
+  <div id="checklist-card" class="card welcome hidden" style="margin-bottom:1rem;"></div>
+  <div id="challenge-card" class="card hidden" style="margin-bottom:1rem;"></div>
   <div id="friends-card" class="card hidden" style="margin-bottom:1rem;border-color:var(--amber);"></div>
   <div id="quests-card" class="card hidden" style="margin-bottom:1rem;"></div>
 
@@ -141,6 +143,37 @@ load();
       <td class="${x.side === "buy" ? "pct-up" : "pct-down"}">${x.side}</td><td>${x.shares} <a href="market.html?symbol=${esc(x.symbol)}">${esc(x.symbol)}</a></td><td class="price">${money(x.price)}</td></tr>`).join("")}</tbody></table>` : `<span class="small-text">No trades yet. Be the first!</span>`;
   } catch (e) { document.getElementById("live-trades").classList.add("hidden"); }
 })();
+
+// ---- Getting-started checklist (new accounts only) and the weekly friend challenge ----
+async function loadChecklist() {
+  const box = document.getElementById("checklist-card");
+  try {
+    const c = await Api.get("/api/checklist");
+    if (!c.visible) return;
+    const done = c.items.filter(i => i.done).length;
+    box.innerHTML = `<div class="row-between"><strong>🧳 Getting started</strong><span class="mini">${done}/${c.items.length} done</span></div>
+      <div class="progress" style="margin:.5rem 0"><i style="width:${done / c.items.length * 100}%"></i></div>
+      ${c.items.map(i => `<div class="check-item ${i.done ? "done" : ""}"><span class="box">${i.done ? "✓" : ""}</span><span class="label" style="flex:1">${i.emoji} ${esc(i.label)}</span>${i.done ? "" : `<a class="btn small secondary" href="${i.link}">Go</a>`}</div>`).join("")}
+      <div class="mini" style="margin-top:.5rem">${c.all_done ? (c.claimable ? "All done! Collect your welcome badge" + (c.reward > 0 ? ` and ${money(c.reward)} MWD.` : ".") : `All done! Your reward unlocks when your account is a day old (about ${c.hours_left} h). Come back tomorrow!`)
+        : "Finish all four for a welcome badge" + (c.reward > 0 ? ` and a little MWD (${money(c.reward)}).` : ".")}</div>
+      ${c.claimable ? `<button class="btn" style="margin-top:.5rem" id="cl-claim">🎉 Collect reward</button>` : ""}`;
+    box.classList.remove("hidden");
+    const b = document.getElementById("cl-claim");
+    if (b) b.onclick = async () => { try { await Api.post("/api/checklist/claim"); box.classList.add("hidden"); refreshBalance(); } catch (e) { alert(e.message); } };
+  } catch (e) { /* optional */ }
+}
+async function loadChallenge() {
+  const box = document.getElementById("challenge-card");
+  try {
+    const ch = await Api.get("/api/challenge");
+    if (!ch.enabled || ch.board.length < 2) return;
+    const me = ch.board.findIndex(r => r.me), left = Math.max(0, new Date(ch.resets_at + "Z") - Date.now());
+    box.innerHTML = `<div class="row-between"><strong>🏅 Weekly friend challenge</strong><a href="friends.html">See all →</a></div>
+      <div style="margin-top:.4rem">You're <strong>#${me + 1}</strong> of ${ch.board.length} among your friends this week (<span class="${ch.board[me].growth >= 0 ? "pos" : "neg"}">${ch.board[me].growth >= 0 ? "+" : ""}${ch.board[me].growth.toFixed(2)}%</span>). Leader: <strong>${esc(ch.board[0].name)}</strong>. Resets in ${Math.floor(left / 86400000)}d ${Math.floor(left % 86400000 / 3600000)}h.</div>`;
+    box.classList.remove("hidden");
+  } catch (e) { /* optional */ }
+}
+if (Auth.isLoggedIn() && !Auth.isAdmin()) { loadChecklist(); loadChallenge(); }
 </script>
 </body>
 </html>

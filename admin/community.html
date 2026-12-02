@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control Room | Community &amp; limits</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page" id="admin-shell"></main>
+<script src="../js/config.js"></script>
+<script src="../js/api.js"></script>
+<script src="../js/admin-nav.js"></script>
+<script>
+renderAdminShell("community.html");
+const $ = id => document.getElementById(id);
+const SECTIONS = [
+  ["🤝 Trader groups", ["groups_enabled", "group_create_cost", "group_max_members", "club_limit", "group_min_age_hours", "group_trade_wait_hours", "group_member_daily_cap_pct", "group_exit_fee_pct", "group_goal_pct", "group_rank_min_value"]],
+  ["⚔️ Friend duels", ["duels_enabled", "duel_min_stake", "duel_max_stake", "duel_cut_pct", "duel_min_trades", "duel_hours", "duel_max_open"]],
+  ["🃏 Casino rooms", ["rooms_enabled", "room_min_bet", "room_max_bet", "room_rake_pct", "room_forfeit_seconds", "room_max_spectators", "room_daily_loss_cap"]],
+  ["🛡️ Creator coin fair play", ["creator_guards_enabled", "creator_flip_fee_pct", "creator_flip_hours", "creator_trades_per_hour", "creator_holder_cap_pct", "creator_buy_impact_pct", "creator_max_blocks"]],
+  ["🎁 Extras", ["gifts_enabled", "gifts_per_day", "cosmetics_enabled", "bank_upgrades_enabled", "bank_upgrade_cost_mult", "checklist_enabled", "checklist_reward", "challenge_enabled", "challenge_min_others"]],
+];
+let CFG = null;
+async function render() {
+  const c = $("admin-content");
+  try { CFG = await Api.get("/api/admin/community/settings"); } catch (e) { c.innerHTML = `<div class="alert error">${esc(e.message)}</div>`; return; }
+  const spec = Object.fromEntries(CFG.spec.map(s => [s.key, s]));
+  const field = k => { const s = spec[k], v = CFG.values[k];
+    return s.type === "bool" ? `<label class="switch-row"><span>${esc(s.label)}</span><input type="checkbox" data-k="${k}" ${v ? "checked" : ""}></label>`
+      : `<label>${esc(s.label)}<input type="number" data-k="${k}" value="${v}" min="${s.min}" max="${s.max}" step="any"></label>`; };
+  c.innerHTML = `
+    <h2 style="margin-top:0">Community &amp; limits</h2>
+    <p class="subtitle">Everything the Update 6 features let you tune. Changes apply within about 15 seconds. The wallet transfer fee is <strong>${CFG.transfer_fee_pct}%</strong>, so the casino-room rake, duel cut and group exit fee can never be lower than that. Right now they are
+      <strong>${CFG.effective.room_rake_pct}%</strong>, <strong>${CFG.effective.duel_cut_pct}%</strong> and <strong>${CFG.effective.group_exit_fee_pct}%</strong>.</p>
+    <div id="msg" class="alert hidden"></div>
+    ${SECTIONS.map(([title, keys]) => `<div class="card"><h3 style="margin-top:0">${title}</h3><div class="form-grid">${keys.map(field).join("")}</div></div>`).join("")}
+    <button class="btn" onclick="save()">Save settings</button>
+
+    <h2>👥 Trader groups</h2><div id="groups">Loading…</div>
+    <h2>🕵️ Possible alt accounts</h2><div id="alts">Loading…</div>
+    <h2>🩺 Server health <span class="badge-pill">private</span></h2>
+    <div class="card" id="health"><p class="subtitle" style="margin-top:0">Database size, free disk space, requests per minute and the slowest pages. It needs the same confirmation code as deleting a player (find it at the bottom of the Players page).</p>
+      <div class="trade-form"><input type="password" id="hc" placeholder="Confirmation code" autocomplete="off"><button class="btn" onclick="openHealth()">Unlock</button></div><div id="health-body"></div></div>`;
+  loadGroups(); loadAlts();
+}
+function flash(msg, good) { const m = $("msg"); m.textContent = msg; m.className = "alert " + (good ? "success" : "error"); setTimeout(() => m.classList.add("hidden"), 6000); window.scrollTo({ top: 0, behavior: "smooth" }); }
+async function save() {
+  const values = {};
+  document.querySelectorAll("[data-k]").forEach(el => { values[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value; });
+  try { await Api.post("/api/admin/community/settings", { values }); flash("Saved.", true); render(); } catch (e) { flash(e.message, false); }
+}
+async function loadGroups() {
+  try {
+    const g = await Api.get("/api/admin/community/groups");
+    $("groups").innerHTML = g.length ? `<table class="tight"><thead><tr><th>Group</th><th>Creator</th><th>Members</th><th>Pool</th><th>Trades</th><th></th></tr></thead><tbody>${g.map(x => `<tr><td>${x.emoji} ${esc(x.name)} <span class="mini">#${x.id}</span></td><td>${esc(x.owner)}</td><td>${x.members}</td><td>${money(x.value)}</td><td>${x.trades}</td>
+      <td><div class="chip-row"><button class="btn small secondary" onclick="clearName(${x.id})">Clear name</button><button class="btn small danger" onclick="dissolve(${x.id})">Dissolve</button></div></td></tr>`).join("")}</tbody></table>` : `<div class="card mini">No groups yet.</div>`;
+  } catch (e) { $("groups").innerHTML = esc(e.message); }
+}
+async function clearName(id) { if (!confirm("Replace this group's name with a neutral one?")) return; try { await Api.post(`/api/admin/community/groups/${id}/clear-name`); loadGroups(); } catch (e) { alert(e.message); } }
+async function dissolve(id) { if (!confirm("Dissolve this group? Every member is paid their full share and the group is deleted.")) return; try { await Api.post(`/api/admin/community/groups/${id}/dissolve`); loadGroups(); } catch (e) { alert(e.message); } }
+async function loadAlts() {
+  try {
+    const a = await Api.get("/api/admin/community/alt-flags");
+    $("alts").innerHTML = `<p class="subtitle">${esc(a.note)}</p>` + (a.groups.length ? a.groups.map(g => `<div class="card"><strong class="mono">${esc(g.ip)}</strong> <span class="mini">${g.accounts.length} accounts</span>
+      <div class="pill-row" style="margin-top:.4rem">${g.accounts.map(x => `<a class="badge-pill" href="../profile.html?username=${encodeURIComponent(x.username)}" title="${x.logins} logins, last ${new Date(x.last + "Z").toLocaleString()}, created ${new Date(x.created + "Z").toLocaleDateString()}">${esc(x.username)}</a>`).join("")}</div></div>`).join("") : `<div class="card mini">No shared addresses in the last 30 days.</div>`);
+  } catch (e) { $("alts").innerHTML = esc(e.message); }
+}
+async function openHealth() {
+  const code = $("hc").value.trim(); if (!code) return;
+  try {
+    const h = await Api.post("/api/admin/community/health", { code }); $("hc").value = "";
+    $("health-body").innerHTML = `<div class="grid cols-4" style="margin-top:.8rem">
+      <div class="stat-tile"><div class="label">Database</div><div class="value">${h.db_mb} MB</div></div>
+      <div class="stat-tile"><div class="label">Free disk</div><div class="value ${h.disk_free_pct < 10 ? "neg" : ""}">${h.disk_free_gb} GB</div><div class="mini">${h.disk_free_pct}% of ${h.disk_total_gb} GB</div></div>
+      <div class="stat-tile"><div class="label">Requests / min</div><div class="value">${h.rpm_now}</div><div class="mini">avg ${h.rpm_avg15} over 15 min</div></div>
+      <div class="stat-tile"><div class="label">Memory (peak)</div><div class="value">${h.memory_mb} MB</div><div class="mini">up ${h.uptime_hours} h &middot; ${h.open_rooms} open rooms</div></div></div>
+      <h3>Slowest pages</h3>${h.slowest.length ? `<table class="tight"><thead><tr><th>Route</th><th>Requests</th><th>Average</th><th>Slowest</th></tr></thead><tbody>${h.slowest.map(p => `<tr><td class="mono">${esc(p.route)}</td><td>${p.count}</td><td class="${p.avg_ms > 400 ? "neg" : ""}">${p.avg_ms} ms</td><td>${p.max_ms} ms</td></tr>`).join("")}</tbody></table>` : `<div class="mini">Not enough traffic since the server started.</div>`}
+      <div class="chip-row" style="margin-top:.6rem"><button class="btn small secondary" onclick="openHealthAgain()">Refresh</button><button class="btn small secondary" onclick="resetHealth()">Reset counters</button></div>
+      <div class="mini">Kept in memory only: it resets when the server restarts. Your laptop also runs Minecraft and the bot, so a rising average here, or low free disk, is the early warning.</div>`;
+    window.__hcode = code;
+  } catch (e) { $("health-body").innerHTML = `<div class="alert error" style="margin-top:.6rem">${esc(e.message)}</div>`; }
+}
+function openHealthAgain() { $("hc").value = window.__hcode || ""; openHealth(); }
+async function resetHealth() { try { await Api.post("/api/admin/community/health/reset", { code: window.__hcode }); openHealthAgain(); } catch (e) { alert(e.message); } }
+render();
+</script>
+</body>
+</html>

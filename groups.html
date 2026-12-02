@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trader groups | Minewdjhu</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page">
+  <h1>🤝 Trader groups</h1>
+  <p class="lede">Team up with a few players around one shared pool of MWD. Anyone trusted in the group can invest the pool in official coins and the MWD Index, and everyone shares the results in proportion to what they put in.</p>
+  <div id="error" class="alert error hidden"></div><div id="success" class="alert success hidden"></div>
+  <div id="content">Loading…</div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+Auth.requireLogin();
+const $ = id => document.getElementById(id);
+function ok(msg) { const el = $("success"); el.textContent = msg; el.classList.remove("hidden"); setTimeout(() => el.classList.add("hidden"), 6000); }
+function bad(e) { showError($("error"), e); }
+async function run(fn, msg, reload) { clearError($("error")); try { const r = await fn(); if (msg) ok(typeof msg === "function" ? msg(r) : msg); } catch (e) { bad(e); } await (reload || load)(); if (typeof refreshBalance === "function") refreshBalance(); }
+const pc = v => (v >= 0 ? "+" : "") + Number(v).toFixed(2) + "%";
+const GID = Number(new URLSearchParams(location.search).get("id")) || null;
+let PICK = "📈", FRIENDS = [];
+
+function groupRow(g, withJoin) {
+  return `<tr><td>${g.ranked ? "" : "<span class='mini' title='Not ranked yet: needs 2+ established members, some trades and a pool of a few hundred MWD'>·</span>"}
+    <strong>${g.emoji} ${esc(g.name)}</strong><div class="mini">by ${esc(g.owner_name)}</div></td>
+    <td>${g.members}/${g.max_members}</td><td class="mono">${money(g.value)}</td><td class="mono ${g.week_growth >= 0 ? "pos" : "neg"}">${pc(g.week_growth)}</td><td>${g.goals_hit ? "🎯 ×" + g.goals_hit : "–"}</td>
+    <td>${withJoin ? (g.mine ? `<a class="btn small secondary" href="groups.html?id=${g.id}">Open</a>` : g.open && g.members < g.max_members ? `<button class="btn small" onclick="requestJoin(${g.id})">Ask to join</button>` : `<span class="mini">${g.members >= g.max_members ? "Full" : "Closed"}</span>`) : `<a class="btn small secondary" href="groups.html?id=${g.id}">Open</a>`}</td></tr>`;
+}
+async function load() { return GID ? loadGroup() : loadHome(); }
+
+async function loadHome() {
+  let o; try { o = await Api.get("/api/groups"); } catch (e) { $("content").innerHTML = ""; bad(e); return; }
+  if (!o.enabled) { $("content").innerHTML = `<div class="card">Trader groups are taking a break right now.</div>`; return; }
+  const mineIds = new Set(o.mine.map(g => g.id));
+  const rank = o.ranking.map(g => ({ ...g, mine: mineIds.has(g.id) }));
+  try { FRIENDS = (await Api.get("/api/friends")).friends || []; } catch (e) {}
+  $("content").innerHTML = `
+  ${o.invites.length ? `<div class="card" style="border-color:var(--amber);margin-bottom:1rem"><strong>💌 Invites (${o.invites.length})</strong>${o.invites.map(i => `<div class="row-between" style="margin-top:.5rem"><span>${i.emoji} <strong>${esc(i.name)}</strong> <span class="mini">from ${esc(i.from)}</span></span>
+    <span class="chip-row"><button class="btn small" onclick="answerInvite(${i.id}, true)">Join</button><button class="btn small secondary" onclick="answerInvite(${i.id}, false)">No thanks</button></span></div>`).join("")}</div>` : ""}
+  <h2>Your groups (${o.mine.length}/${o.club_limit})</h2>
+  ${o.mine.length ? `<div class="grid cols-2">${o.mine.map(g => `<a class="card" href="groups.html?id=${g.id}" style="text-decoration:none;color:inherit">
+      <div class="row-between"><strong style="font-size:1.1rem">${g.emoji} ${esc(g.name)}</strong>${g.is_owner ? `<span class="badge-pill">creator</span>` : ""}</div>
+      <div class="mini">${g.members} member${g.members === 1 ? "" : "s"} &middot; pool ${money(g.value)} MWD</div>
+      <div style="margin-top:.4rem">Your share: <strong class="mono">${money(g.my_value)} MWD</strong> &middot; this week <strong class="${g.week_growth >= 0 ? "pos" : "neg"}">${pc(g.week_growth)}</strong></div></a>`).join("")}</div>`
+    : `<div class="card">You're not in a group yet. Start one below, ask to join one from the ranking, or accept an invite from a friend.</div>`}
+
+  ${o.can_create ? `<h2>Start a group</h2><div class="card">
+    <p class="small-text" style="margin-top:0">Starting a group costs <strong>${money(o.create_cost)} MWD</strong> (it leaves the economy). You can invite friends, and other players can ask to join. Up to ${o.max_members} members.</p>
+    <form id="create-form" class="stacked"><label>Name (3 to 24 characters, plain text)<input id="g-name" maxlength="24" autocomplete="off" required></label>
+    <div><div class="mini" style="margin-bottom:.3rem">Pick an emoji</div><div class="emoji-pick" id="emoji-pick">${o.emoji.map(e => `<button type="button" class="${e === PICK ? "on" : ""}" data-e="${e}">${e}</button>`).join("")}</div></div>
+    <button class="btn" type="submit">Create group</button></form></div>` : ""}
+
+  <h2>🏆 Top groups</h2>
+  <p class="small-text">Ranked by growth in the value of a share of the pool this week. A group appears in the ranking once it has 2+ members who've been in for a day, a pool of a few hundred MWD and a few trades. Hit the weekly goal (${o.goal_pct}%) and every member who was there all week earns the <strong>Goal Getters</strong> badge.</p>
+  ${rank.length ? `<table><thead><tr><th>Group</th><th>Members</th><th>Pool (MWD)</th><th>This week</th><th>Goals hit</th><th></th></tr></thead><tbody>${rank.map(g => groupRow(g, true)).join("")}</tbody></table>` : `<div class="card">No groups yet. Be the first!</div>`}`;
+  document.querySelectorAll("#emoji-pick button").forEach(b => b.onclick = () => { PICK = b.dataset.e; document.querySelectorAll("#emoji-pick button").forEach(x => x.classList.toggle("on", x === b)); });
+  const cf = $("create-form"); if (cf) cf.onsubmit = e => { e.preventDefault(); run(async () => { const r = await Api.post("/api/groups/create", { name: $("g-name").value, emoji: PICK }); location.href = "groups.html?id=" + r.id; }, null); };
+}
+function requestJoin(id) { run(() => Api.post(`/api/groups/${id}/request`), "Request sent. The group's creator will see it."); }
+function answerInvite(id, accept) { run(() => Api.post("/api/groups/invites/answer", { id, accept }), accept ? "Welcome to the group!" : "Declined."); }
+
+let MKTS = [], WALLET = 0;
+async function loadGroup() {
+  let d; try { [d, MKTS, WALLET] = await Promise.all([Api.get("/api/groups/" + GID), Api.get(`/api/groups/${GID}/markets`), Api.get("/api/wallet").then(w => w.balance)]); } catch (e) { $("content").innerHTML = `<a href="groups.html">← All groups</a>`; bad(e); return; }
+  try { FRIENDS = (await Api.get("/api/friends")).friends || []; } catch (e) {}
+  window.GD = d;
+  const g = d.group, goalPct = Math.max(0, Math.min(100, g.week_growth / g.goal_pct * 100));
+  const head = `<a href="groups.html">← All groups</a>
+  <div class="card" style="margin:.8rem 0"><div class="row-between"><h2 style="margin:0">${g.emoji} ${esc(g.name)}</h2><span class="mini">created by ${esc(g.owner_name)}</span></div>
+    <div class="grid cols-4" style="margin-top:.8rem">
+      <div class="stat-tile"><div class="label">Pool value</div><div class="value">${money(g.value)}</div></div>
+      <div class="stat-tile"><div class="label">Members</div><div class="value">${g.members}/${g.max_members}</div></div>
+      <div class="stat-tile"><div class="label">This week</div><div class="value ${g.week_growth >= 0 ? "pos" : "neg"}">${pc(g.week_growth)}</div></div>
+      ${d.is_member ? `<div class="stat-tile"><div class="label">Your share</div><div class="value">${money(d.my_value)}</div></div>` : `<div class="stat-tile"><div class="label">Goals hit</div><div class="value">${g.goals_hit}</div></div>`}</div>
+    <div style="margin-top:.8rem"><div class="row-between mini"><span>🎯 Weekly goal: grow the pool ${g.goal_pct}%</span><span>${pc(g.week_growth)} so far</span></div><div class="progress"><i style="width:${goalPct}%"></i></div></div></div>`;
+  if (!d.is_member) {
+    $("content").innerHTML = head + `<div class="card">You're not in this group. ${g.open && g.members < g.max_members ? `<button class="btn small" onclick="requestJoin(${g.id})">Ask to join</button>` : "It isn't taking requests right now."}</div>
+      <h3>Members</h3><div class="pill-row">${d.members.map(m => `<span class="badge-pill">${esc(m.name)}${m.owner ? " 👑" : ""}</span>`).join("")}</div>`;
+    return;
+  }
+  const holds = d.holdings, held = new Set(holds.map(h => h.symbol));
+  $("content").innerHTML = head + `
+  <div class="split">
+   <div>
+    <div class="card"><strong>💰 The pool</strong> <span class="mini">cash ${money(d.cash)} MWD ready to invest &middot; you can put up to <strong>${money(d.buy_room)} MWD</strong> into new buys today</span>
+      <h3 style="margin:.9rem 0 .3rem">Holdings</h3>
+      ${holds.length ? `<table class="tight"><thead><tr><th>Coin</th><th>Shares</th><th>Value</th><th>Gain</th><th></th></tr></thead><tbody>${holds.map(h => `<tr><td><a href="market.html?symbol=${h.symbol}"><strong>${esc(h.symbol)}</strong></a></td><td class="mono">${h.shares}</td><td class="mono">${money(h.value)}</td><td class="${h.pl_pct >= 0 ? "pos" : "neg"}">${pc(h.pl_pct)}</td>
+        <td><span class="chip-row"><button class="btn small secondary" onclick="gtrade('sell','${h.symbol}',${(h.value * .25).toFixed(2)})">Sell 25%</button><button class="btn small secondary" onclick="gtrade('sell','${h.symbol}',${h.value.toFixed(2)})">Sell all</button></span></td></tr>`).join("")}</tbody></table>` : `<div class="mini">Nothing invested yet. Pick a coin below.</div>`}</div>
+    <div class="card" style="margin-top:1rem"><strong>📊 Mini market</strong> <span class="mini">official coins and the MWD Index only</span>
+      <table class="tight" style="margin-top:.5rem"><thead><tr><th>Coin</th><th>Price</th><th>Today</th><th>Risk</th><th></th></tr></thead><tbody>
+      ${MKTS.map(m => `<tr><td><strong>${esc(m.symbol)}</strong><div class="mini">${esc(m.name)}</div></td><td class="mono">${money(m.price)}</td><td class="${m.change_pct >= 0 ? "pos" : "neg"}">${pc(m.change_pct)}</td><td><span class="badge-pill risk-${esc(m.risk)}">${esc(m.risk)}</span></td>
+        <td><button class="btn small" onclick="openBuy('${m.symbol}')">Invest</button></td></tr>`).join("")}</tbody></table>
+      <div id="buy-box" class="hidden" style="margin-top:.8rem"></div></div>
+    ${d.log.length ? `<div class="card" style="margin-top:1rem"><strong>🧾 Recent trades</strong>${d.log.map(t => `<div class="mini" style="margin-top:.3rem">${esc(t.who)} <strong class="${t.side === "buy" ? "pos" : "neg"}">${t.side === "buy" ? "bought" : "sold"}</strong> ${esc(t.symbol)} for ${money(t.amount)} MWD &middot; ${ago(t.ts)}</div>`).join("")}</div>` : ""}
+   </div>
+   <div>
+    <div class="card"><strong>➕ Add to the pool</strong>
+      <p class="mini" style="margin:.3rem 0">Your MWD goes into the shared pool and you get a matching share. You can take your share back any time by leaving.</p>
+      <input id="dep" type="number" min="5" step="1" placeholder="Amount (MWD)"><div class="quick-row"><button onclick="depQuick(.25)">25%</button><button onclick="depQuick(.5)">50%</button><button onclick="depQuick(1)">Max</button></div>
+      <button class="btn small" onclick="deposit()">Add to pool</button><div class="mini" style="margin-top:.3rem">Wallet: ${money(WALLET)} MWD</div></div>
+    <div class="card" style="margin-top:1rem"><strong>👥 Members</strong>
+      ${d.members.map(m => `<div class="row-between" style="margin-top:.5rem"><span>${esc(m.name)}${m.owner ? " 👑" : ""}${m.can_trade ? "" : ` <span class="mini" title="New members wait before trading the pool">⏳</span>`}<div class="mini">${m.share_pct}% of the pool${m.value !== null ? ` &middot; ${money(m.value)} MWD` : ""}</div></span>
+        ${d.is_owner && !m.owner ? `<button class="btn small secondary" onclick="kick('${esc(m.username)}')">Remove</button>` : ""}</div>`).join("")}
+      ${d.is_owner ? `<hr style="border-color:var(--border)"><div class="mini">Invite a friend</div><div class="chip-row"><select id="inv-who">${FRIENDS.map(f => `<option value="${esc(f.username)}">${esc(f.name)}</option>`).join("")}</select><button class="btn small" onclick="invite()">Invite</button></div>
+        <label class="mini" style="display:flex;gap:.4rem;margin-top:.6rem"><input type="checkbox" id="open-chk" ${g.open ? "checked" : ""} onchange="setOpen(this.checked)"> Let other players ask to join</label>` : ""}
+    </div>
+    ${d.requests && d.requests.length ? `<div class="card" style="margin-top:1rem;border-color:var(--amber)"><strong>🙋 Join requests</strong>${d.requests.map(r => `<div class="row-between" style="margin-top:.5rem"><span><a href="profile.html?username=${encodeURIComponent(r.username)}">${esc(r.name)}</a></span><span class="chip-row"><button class="btn small" onclick="answerReq(${r.id}, true)">Accept</button><button class="btn small secondary" onclick="answerReq(${r.id}, false)">Deny</button></span></div>`).join("")}</div>` : ""}
+    <div class="card" style="margin-top:1rem"><strong>Leave this group</strong><p class="mini" style="margin:.3rem 0">You can leave any time. The pool sells your share of each coin at market price and pays out your share of the cash, minus a ${d.exit_fee_pct}% exit fee that stays with the group.</p>
+      <button class="btn small danger" onclick="leave()">Leave and take my share</button></div>
+    <details class="card" style="margin-top:1rem"><summary><strong>How is this fair?</strong></summary><ul class="mini" style="margin:.5rem 0 0 1rem">
+      <li>The pool works like a tiny fund: you own units, and good trades raise the value of every unit equally.</li>
+      <li>Money only comes out when someone leaves, and only their own share.</li>
+      <li>New members wait a day before they can trade the pool, and each member can only put a slice of it into buys each day.</li>
+      <li>Creator coins, bot coins and sandbox coins are blocked, so nobody can make the pool buy their own coin.</li></ul></details>
+   </div>
+  </div>`;
+}
+function depQuick(f) { $("dep").value = Math.floor(WALLET * f * 100) / 100; }
+function deposit() { const a = Number($("dep").value); run(() => Api.post(`/api/groups/${GID}/deposit`, { amount: a }), r => `Added ${money(r.deposited)} MWD to the pool.`); }
+function invite() { run(() => Api.post(`/api/groups/${GID}/invite`, { username: $("inv-who").value }), "Invite sent."); }
+function kick(u) { if (confirm(`Remove ${u}? They get their full share back.`)) run(() => Api.post(`/api/groups/${GID}/kick`, { username: u }), r => `Removed. They were paid ${money(r.paid_out)} MWD.`); }
+function setOpen(v) { run(() => Api.post(`/api/groups/${GID}/open`, { open: v }), v ? "Requests are open." : "Requests are closed."); }
+function answerReq(id, accept) { run(() => Api.post(`/api/groups/${GID}/requests/answer`, { id, accept }), accept ? "They're in!" : "Declined."); }
+function leave() { if (confirm("Leave this group and take your share?")) run(async () => { const r = await Api.post(`/api/groups/${GID}/leave`); ok(`You left and received ${money(r.paid_out)} MWD.`); location.href = "groups.html"; }, null, async () => {}); }
+function gtrade(side, symbol, amount) { run(() => Api.post(`/api/groups/${GID}/trade`, { side, symbol, amount }), side === "buy" ? `Invested in ${symbol}.` : `Sold ${symbol}.`); }
+function openBuy(sym) {
+  const m = MKTS.find(x => x.symbol === sym), box = $("buy-box"); box.classList.remove("hidden");
+  box.innerHTML = `<strong>Invest in ${esc(sym)}</strong> <span class="mini">at ${money(m.price)} MWD a share</span>
+    <div class="chip-row" style="margin-top:.4rem"><input id="buy-amt" type="number" min="1" step="1" placeholder="MWD from the pool" style="max-width:11rem"><button class="btn small" onclick="gtrade('buy','${sym}',Number($('buy-amt').value))">Buy</button></div>
+    <div class="quick-row"><button onclick="fillBuy(.25)">25%</button><button onclick="fillBuy(.5)">50%</button><button onclick="fillBuy(1)">Max</button></div>`;
+  box.scrollIntoView({ block: "nearest" });
+}
+function fillBuy(f) { const room = Math.min(window.GD.cash, window.GD.buy_room); $("buy-amt").value = Math.floor(room * f * 100) / 100; }
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - new Date(iso + "Z")) / 1000);
+  if (s < 90) return "just now"; if (s < 3600) return Math.floor(s / 60) + " min ago"; if (s < 86400) return Math.floor(s / 3600) + " h ago"; return Math.floor(s / 86400) + " d ago";
+}
+load();
+</script>
+</body>
+</html>

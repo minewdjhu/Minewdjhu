@@ -412,3 +412,94 @@ body.ann-open { overflow: hidden; }
 .friend-card { margin-bottom: 0.7rem; }
 .xp-track { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.10); overflow: hidden; }
 .xp-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--emerald, #6ee7b7), var(--amber, #fbbf24)); transition: width .4s; }
+
+/* =====================================================================================================
+   Update 6: light theme, "reduce animations" switch, phone tab bar, and the shared bits the new pages use.
+   The player's choices live in localStorage and are applied by api.js as attributes on <html>:
+   data-mode="light", data-motion="reduced", data-tabbar="on". Nothing here costs the server anything.
+   ===================================================================================================== */
+html[data-mode="light"] {
+  --bg: #f3f6fc; --bg-2: #e8edf8; --surface: #ffffff; --surface-2: #eef2fb; --border: #c9d3ea;
+  --text: #0e1730; --text-dim: #46557d;
+  --emerald: #059669; --sky: #0284c7; --violet: #7c3aed; --amber: #b45309; --rose: #e11d48; --pink: #db2777;
+  --up: #15803d; --down: #e11d48; --warn: #b45309; --link: #0369a1; --shadow: 0 10px 30px rgba(30, 50, 100, 0.14);
+  color-scheme: light;
+}
+html[data-mode="light"] body {
+  background:
+    radial-gradient(900px 500px at 12% -10%, rgba(124, 58, 237, 0.10), transparent 60%),
+    radial-gradient(800px 500px at 100% 0%, rgba(2, 132, 199, 0.10), transparent 55%),
+    radial-gradient(700px 500px at 50% 110%, rgba(5, 150, 105, 0.08), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+html[data-mode="light"] #nav { background: rgba(243, 246, 252, 0.88); }
+html[data-mode="light"] .alert.error { color: #9f1239; }
+html[data-mode="light"] .alert.success { color: #166534; }
+html[data-mode="light"] .alert.info { color: #075985; }
+html[data-mode="light"] .card { box-shadow: 0 2px 10px rgba(30, 50, 100, 0.07); }
+html[data-mode="light"] input::placeholder, html[data-mode="light"] textarea::placeholder { color: #8a96b8; }
+html[data-mode="light"] .btn { color: #fff; }
+html[data-mode="light"] .btn.secondary { color: var(--text); }
+html[data-mode="light"] .nav-btn, html[data-mode="light"] .brand-mark { color: #fff; }
+html[data-mode="light"] table tbody tr:nth-child(even) td { background: rgba(14, 23, 48, 0.03); }
+html[data-mode="light"] .ann-backdrop { background: rgba(30, 40, 70, 0.45); }
+html[data-mode="light"] .badge-pill.risk-low, html[data-mode="light"] .badge-pill.healthy { color: #166534; }
+html[data-mode="light"] .badge-pill.risk-medium, html[data-mode="light"] .badge-pill.unstable { color: #92400e; }
+html[data-mode="light"] .badge-pill.risk-high, html[data-mode="light"] .badge-pill.risk-extreme, html[data-mode="light"] .badge-pill.critical { color: #9f1239; }
+
+/* Reduce animations: everything that moves stops, including animated borders and backgrounds (cosmetics.css honours this too). */
+html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+
+/* ---------- Shared pieces for the Update 6 pages ---------- */
+.muted { color: var(--text-dim); }
+.pos { color: var(--up); } .neg { color: var(--down); }
+.mono { font-family: var(--font-mono); }
+.pill-row { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.mini { font-size: 0.85rem; color: var(--text-dim); }
+.progress { height: 10px; border-radius: 10px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--border); }
+.progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--emerald), var(--sky)); border-radius: 10px; transition: width .4s; }
+.split { display: grid; gap: 1rem; grid-template-columns: 1.4fr 1fr; align-items: start; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.quick-row { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.4rem 0 0.2rem; }
+.quick-row button { padding: 0.25rem 0.75rem; border-radius: var(--pill); border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.quick-row button:hover { border-color: var(--sky); }
+.check-item { display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+.check-item:first-child { border-top: none; }
+.check-item .box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--border); display: grid; place-items: center; font-size: 0.9rem; flex: 0 0 auto; }
+.check-item.done .box { background: var(--emerald); border-color: var(--emerald); color: #04121d; }
+.check-item.done .label { text-decoration: line-through; color: var(--text-dim); }
+.emoji-pick { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.emoji-pick button { width: 40px; height: 40px; font-size: 1.3rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; }
+.emoji-pick button.on { border-color: var(--emerald); background: rgba(52, 211, 153, .15); }
+.chart-box { width: 100%; height: 190px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.share-btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.7rem; }
+
+/* ---------- Home-screen install banner (phones only, one dismissible line) ---------- */
+.install-banner { display: none; align-items: center; gap: 0.7rem; flex-wrap: wrap; justify-content: center; padding: 0.55rem 1rem; font-size: 0.92rem;
+  background: linear-gradient(135deg, rgba(52,211,153,.16), rgba(56,189,248,.16)); border-bottom: 1px solid var(--border); }
+.install-banner.show { display: flex; }
+.install-banner .ios-steps { font-size: 0.85rem; color: var(--text-dim); }
+@media (min-width: 900px) { .install-banner.show:not(.always) { display: none; } }
+
+/* ---------- Bottom tab bar (phones; on automatically from the home screen, or when switched on in Account) ---------- */
+#tabbar { display: none; }
+@media (max-width: 899px) {
+  html[data-tabbar="on"] #tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; justify-content: space-around;
+    background: var(--surface); border-top: 1px solid var(--border); padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.25);
+  }
+  html[data-tabbar="on"] #tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.1rem; font-size: 0.7rem; color: var(--text-dim); padding: 0.25rem 0; border-radius: 10px; text-decoration: none; }
+  html[data-tabbar="on"] #tabbar a .ico { font-size: 1.3rem; line-height: 1.1; }
+  html[data-tabbar="on"] #tabbar a.current { color: var(--text); background: linear-gradient(135deg, rgba(52,211,153,.2), rgba(56,189,248,.2)); }
+  html[data-tabbar="on"] body { padding-bottom: 4.6rem; }
+  html[data-tabbar="on"] .mainnav, html[data-tabbar="on"] .nav-toggle { display: none !important; }
+}
+.split > * { min-width: 0; }
+.split table, .grid table { display: block; overflow-x: auto; max-width: 100%; }
+.switch-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.switch-row input[type="checkbox"], label input[type="checkbox"] { width: auto; height: auto; }

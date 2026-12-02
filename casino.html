@@ -32,6 +32,25 @@
       <div id="sc-pending"></div></div>
   </section>
 
+  <section id="tab-rooms" class="hidden">
+    <div class="card"><h3 style="margin-top:0;">🃏 Casino rooms</h3>
+      <p class="small-text">Play head to head against another player. Open a room, share the code, and you're both in. Both bets are held up front and the winner takes the pot minus a small rake. If a player disappears for about a minute they forfeit, and the room closes once everyone has left. Nothing here depends on reaction time, so lag can't decide a game.</p>
+      <div id="rm-error" class="alert error hidden"></div>
+      <div id="rm-resume" class="hidden"></div>
+      <div class="split">
+        <div><strong>Open a room</strong>
+          <div class="stacked" style="margin-top:.5rem"><label>Game<select id="rm-game"></select></label><div class="mini" id="rm-blurb"></div>
+          <label>Bet each (MWD)<input type="number" id="rm-bet" min="1" step="1" value="20"></label>
+          <label class="mini" style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rm-public"> Public room: listed below, and a few people can spectate (they never see anyone's hidden cards or dice)</label>
+          <button class="btn" onclick="rmCreate()">Open room</button></div></div>
+        <div><strong>Join with a code</strong>
+          <div class="trade-form" style="margin-top:.5rem"><input id="rm-code" maxlength="5" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.2em;font-family:var(--font-mono)"><button class="btn secondary" onclick="rmJoin()">Join</button></div>
+          <div class="mini">Friends can also invite you from inside a room. You'll get a notification.</div></div>
+      </div>
+      <h4 style="margin:1rem 0 .4rem">Public rooms</h4><div id="rm-public-list" class="mini">Loading…</div>
+    </div>
+  </section>
+
   <section id="tab-slots" class="hidden">
     <div class="card"><h3 style="margin-top:0;">Slots</h3>
       <p class="small-text">Three of a kind pays big, and so do two cherries (you get your bet back). See the paytable under Odds.</p>
@@ -97,19 +116,20 @@
 <script src="js/api.js"></script>
 <script>
 Auth.requireLogin();
-const TABS = [["blackjack", "Blackjack"], ["poker", "Video poker"], ["mines", "Mines"], ["crash", "Crash"], ["dice", "Dice"], ["plinko", "Plinko"], ["keno", "Keno"], ["coinflip", "Coin flip"], ["scratch", "Scratch cards"], ["slots", "Slots"], ["roulette", "Roulette"], ["odds", "Odds & fair play"]];
-let state = null, tab = "blackjack", sc = null, labels = {};
+const TABS = [["blackjack", "Blackjack"], ["poker", "Video poker"], ["mines", "Mines"], ["crash", "Crash"], ["dice", "Dice"], ["plinko", "Plinko"], ["keno", "Keno"], ["coinflip", "Coin flip"], ["scratch", "Scratch cards"], ["slots", "Slots"], ["roulette", "Roulette"], ["rooms", "🃏 Rooms (2 players)"], ["odds", "Odds & fair play"]];
+let state = null, tab = (location.hash === "#rooms" ? "rooms" : "blackjack"), sc = null, labels = {};
 const errEl = () => document.getElementById("error");
 const say = (id, html) => document.getElementById(id).innerHTML = html;
 const net = n => `<span class="${n >= 0 ? "pct-up" : "pct-down"}">${n >= 0 ? "+" : ""}${money(n)} MWD</span>`;
 
 function drawTabs() {
   document.getElementById("tabs").innerHTML = TABS.map(([k, l]) => {
-    const off = state && k !== "odds" && !(state.config.games[k] && state.config.enabled);
+    const off = state && k !== "odds" && k !== "rooms" && !(state.config.games[k] && state.config.enabled);
     return `<button class="${k === tab ? "active" : ""}" onclick="setTab('${k}')">${l}${off ? " (closed)" : ""}</button>`;
   }).join("");
   TABS.forEach(([k]) => document.getElementById(`tab-${k}`).classList.toggle("hidden", k !== tab));
   if (tab === "odds") loadOdds();
+  if (tab === "rooms") loadRooms();
 }
 function setTab(k) { tab = k; clearError(errEl()); drawTabs(); }
 
@@ -287,5 +307,31 @@ async function loadOdds() {
 }
 drawTabs(); refresh();
 setInterval(() => { if (document.visibilityState === "visible" && !document.activeElement.matches("input")) refresh(); }, 30000);
+
+// ---------------- Casino rooms ----------------
+let RM_GAMES = [];
+async function loadRooms() {
+  const er = document.getElementById("rm-error"); clearError(er);
+  try {
+    const [g, pub, mine] = await Promise.all([Api.get("/api/rooms/games"), Api.get("/api/rooms/public"), Api.get("/api/rooms/mine")]);
+    RM_GAMES = g.games; const sel = document.getElementById("rm-game");
+    if (!sel.options.length) { sel.innerHTML = g.games.map(x => `<option value="${x.key}">${x.emoji} ${esc(x.label)}</option>`).join(""); sel.onchange = () => { document.getElementById("rm-blurb").textContent = (RM_GAMES.find(x => x.key === sel.value) || {}).blurb || ""; }; sel.onchange(); }
+    document.getElementById("rm-bet").min = g.min_bet; document.getElementById("rm-bet").max = g.max_bet;
+    document.getElementById("rm-resume").classList.toggle("hidden", !mine.code);
+    document.getElementById("rm-resume").innerHTML = mine.code ? `<div class="alert info">You're in room <strong>${mine.code}</strong>. <a href="room.html?code=${mine.code}">Go back to it</a></div>` : "";
+    document.getElementById("rm-public-list").innerHTML = pub.length ? `<table class="tight"><thead><tr><th>Game</th><th>Bet</th><th>Players</th><th>Watching</th><th></th></tr></thead><tbody>${pub.map(r => `<tr><td>${r.emoji} ${esc(r.game)}</td><td>${money(r.bet)}</td><td>${r.players.map(esc).join(" vs ") || "–"}</td><td>${r.spectators}</td>
+      <td><a class="btn small ${r.open_seat ? "" : "secondary"}" href="room.html?code=${r.code}&join=1">${r.open_seat ? "Play" : "Watch"}</a></td></tr>`).join("")}</tbody></table>` : "No public rooms right now.";
+    if (!g.enabled) er.textContent = "Casino rooms are switched off right now.", er.classList.remove("hidden");
+  } catch (e) { showError(er, e); }
+}
+async function rmCreate() {
+  const er = document.getElementById("rm-error"); clearError(er);
+  try { const r = await Api.post("/api/rooms/create", { game: document.getElementById("rm-game").value, public: document.getElementById("rm-public").checked, bet: Number(document.getElementById("rm-bet").value) }); location.href = "room.html?code=" + r.code; }
+  catch (e) { showError(er, e); }
+}
+async function rmJoin() {
+  const er = document.getElementById("rm-error"); clearError(er); const code = document.getElementById("rm-code").value.trim().toUpperCase();
+  try { await Api.post("/api/rooms/join", { code }); location.href = "room.html?code=" + code; } catch (e) { showError(er, e); }
+}
 </script>
 </body></html>

@@ -12,7 +12,15 @@
   <h1>🛍️ Shop</h1>
   <p class="lede">Spend your MWD on small, fun perks from the stream. They're personal touches, nothing that changes how the stream runs. After you buy, Jack fulfils it and you'll get a notification.</p>
   <div id="error" class="alert error hidden"></div><div id="success" class="alert success hidden"></div>
+  <div class="tabs" id="shop-tabs"><button class="active" data-tab="perks">🎁 Stream perks</button><button data-tab="cx">🎨 Customisation</button></div>
   <div id="items" class="cards-grid">Loading…</div>
+  <div id="cx-panel" class="hidden">
+    <p class="subtitle">Make your profile and the whole site your own. These are coded styles, nothing to download, and they're yours to keep. Buying them takes MWD out of the economy. You can also gift one to a friend (one gift a day).</p>
+    <div class="pill-row" id="cx-kinds"></div>
+    <div class="row-between" style="margin:.6rem 0"><label class="mini"><input type="checkbox" id="cx-owned-only"> Show only what I own</label><span class="mini" id="cx-gifts"></span></div>
+    <div id="cx-grid" class="grid cols-4">Loading…</div>
+    <div style="text-align:center;margin-top:1rem"><button class="btn secondary hidden" id="cx-more">Show more</button></div>
+  </div>
   <div id="orders-wrap" class="hidden"><h2>Your orders</h2>
     <table><thead><tr><th>Item</th><th>Paid</th><th>Your message</th><th>Status</th><th>When</th></tr></thead><tbody id="orders"></tbody></table></div>
 </main>
@@ -51,5 +59,70 @@ async function buy(id, needsNote) {
     load();
   } catch (e) { showError(errEl, e); }
 }
+
+// ---------------- Customisation tab ----------------
+const THEME_COLORS = { mono: ["#cbd5e1", "#94a3b8"], ruby: ["#fb7185", "#f472b6"], amethyst: ["#c084fc", "#818cf8"], arctic: ["#7dd3fc", "#a5f3fc"], mint: ["#6ee7b7", "#5eead4"], "gold-rush": ["#fbbf24", "#fde68a"], synthwave: ["#f472b6", "#22d3ee"] };
+const KIND_NAMES = { avatar: "Avatars", border: "Frames", background: "Card backgrounds", theme: "Colour themes", name_fx: "Name effects", site_bg: "Site backgrounds" };
+let CX = null, cxKind = "avatar", cxShown = 8, friendsCache = null;
+function cxPreview(i) {
+  if (i.kind === "avatar") return `<div class="cx-swatch">${cxAvatar(i.value, "?", 52)}</div>`;
+  if (i.kind === "border") return `<div class="cx-swatch ${cxCard(i.value, "default")}" style="border-radius:12px">Frame</div>`;
+  if (i.kind === "background") return `<div class="cx-swatch ${cxCard("default", i.value)}" style="color:#fff;text-shadow:0 1px 4px #0008">Card</div>`;
+  if (i.kind === "name_fx") return `<div class="cx-swatch" style="font-size:1.2rem">${cxName("Your name", i.value)}</div>`;
+  if (i.kind === "theme") { const c = THEME_COLORS[i.value] || ["#34d399", "#38bdf8"]; return `<div class="cx-swatch" style="background:linear-gradient(135deg,${c[0]},${c[1]});color:#04121d">Aa</div>`; }
+  return `<div class="sbg-prev" data-sbg="${esc(i.value)}"></div>`;
+}
+function cxItem(i) {
+  return `<div class="card cx-card"><div>${cxPreview(i)}</div>
+    <div><strong>${esc(i.label)}</strong><div class="rar rar-${i.rarity}">${esc(i.rarity)}</div></div>
+    <div class="row-between"><span class="price">${money(i.price)} MWD</span>${i.owned ? `<span class="badge-pill healthy">Owned</span>` : `<button class="btn small" onclick="cxBuy('${i.key}')">Buy</button>`}</div>
+    ${CX.gifts_enabled ? `<div><button class="link-btn" onclick="cxGiftOpen('${i.key}', this)">🎁 Gift to a friend</button></div>` : ""}</div>`;
+}
+function cxRender() {
+  const only = document.getElementById("cx-owned-only").checked;
+  document.getElementById("cx-kinds").innerHTML = Object.keys(KIND_NAMES).map(k => `<button class="btn small ${k === cxKind ? "" : "secondary"}" onclick="cxKind='${k}';cxShown=8;cxRender()">${KIND_NAMES[k]}</button>`).join("");
+  const list = CX.items.filter(i => i.kind === cxKind && (!only || i.owned)).sort((a, b) => a.price - b.price);
+  document.getElementById("cx-grid").innerHTML = list.slice(0, cxShown).map(cxItem).join("") || `<div class="card">Nothing here yet.</div>`;
+  const more = document.getElementById("cx-more"); more.classList.toggle("hidden", list.length <= cxShown);
+  more.textContent = `Show more (${list.length - cxShown} left)`;
+  document.getElementById("cx-gifts").textContent = CX.gifts_enabled ? `Gifts left today: ${CX.gifts_left}` : "";
+}
+async function cxLoad() {
+  if (!Auth.isLoggedIn()) { document.getElementById("cx-grid").innerHTML = `<div class="card"><a href="login.html">Log in</a> to browse and buy customisations.</div>`; return; }
+  try { CX = await Api.get("/api/cosmetics"); if (!CX.enabled) { document.getElementById("cx-grid").innerHTML = `<div class="card">The customisation shop is closed right now.</div>`; return; } cxRender(); }
+  catch (e) { showError(document.getElementById("error"), e); }
+}
+async function cxBuy(key) {
+  const errEl = document.getElementById("error"), okEl = document.getElementById("success"); clearError(errEl);
+  const it = CX.items.find(i => i.key === key);
+  if (!confirm(`Buy ${it.label} for ${money(it.price)} MWD?`)) return;
+  try { await Api.post("/api/cosmetics/buy", { key }); okEl.textContent = `${it.label} is yours! Equip it from your Account page.`; okEl.classList.remove("hidden"); refreshBalance(); await cxLoad(); }
+  catch (e) { showError(errEl, e); }
+}
+async function cxGiftOpen(key, btn) {
+  const errEl = document.getElementById("error"); clearError(errEl);
+  if (!friendsCache) { try { friendsCache = (await Api.get("/api/friends")).friends || []; } catch (e) { showError(errEl, e); return; } }
+  if (!friendsCache.length) { showError(errEl, new Error("Add a friend first. Gifts only go to friends.")); return; }
+  const box = btn.parentElement;
+  box.innerHTML = `<select id="gift-to-${key.replace(/[^a-z0-9]/gi, "_")}">${friendsCache.map(f => `<option value="${esc(f.username)}">${esc(f.display_name || f.username)}</option>`).join("")}</select>
+    <button class="btn small" style="margin-top:.4rem" onclick="cxGift('${key}')">Send gift</button>`;
+}
+async function cxGift(key) {
+  const errEl = document.getElementById("error"), okEl = document.getElementById("success"); clearError(errEl);
+  const to = document.getElementById("gift-to-" + key.replace(/[^a-z0-9]/gi, "_")).value; const it = CX.items.find(i => i.key === key);
+  if (!confirm(`Gift ${it.label} to ${to} for ${money(it.price)} MWD?`)) return;
+  try { const r = await Api.post("/api/cosmetics/gift", { key, username: to }); okEl.textContent = `🎁 Sent to ${r.to}!`; okEl.classList.remove("hidden"); refreshBalance(); await cxLoad(); }
+  catch (e) { showError(errEl, e); }
+}
+document.getElementById("cx-more").onclick = () => { cxShown += 8; cxRender(); };
+document.getElementById("cx-owned-only").onchange = () => { cxShown = 8; cxRender(); };
+document.querySelectorAll("#shop-tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#shop-tabs button").forEach(x => x.classList.toggle("active", x === b));
+  const cx = b.dataset.tab === "cx";
+  document.getElementById("items").classList.toggle("hidden", cx); document.getElementById("orders-wrap").classList.toggle("hidden", cx || document.getElementById("orders").children.length === 0);
+  document.getElementById("cx-panel").classList.toggle("hidden", !cx); if (cx && !CX) cxLoad();
+  history.replaceState(null, "", cx ? "#customisation" : "#");
+});
+if (location.hash === "#customisation") document.querySelector('#shop-tabs button[data-tab="cx"]').click();
 load();
 </script></body></html>

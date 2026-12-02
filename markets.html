@@ -15,6 +15,17 @@
   </div>
   <p class="lede">Official markets are run by the Creator Control Room. Creator-markets are made by players, check the risk badge before you ape in.</p>
 
+  <div class="card" id="filters" style="margin-bottom:1rem">
+    <div class="chip-row">
+      <input id="f-search" type="search" placeholder="🔍 Search symbol or name" style="flex:1;min-width:11rem" autocomplete="off">
+      <select id="f-risk" title="Risk level"><option value="">All risk levels</option><option value="low">Low risk</option><option value="medium">Medium risk</option><option value="high">High risk</option><option value="extreme">Extreme risk</option></select>
+      <select id="f-sort" title="Sort"><option value="">Default order</option><option value="movers">Biggest movers</option><option value="gainers">Top gainers today</option><option value="losers">Biggest fallers today</option><option value="price_hi">Price: high to low</option><option value="price_lo">Price: low to high</option></select>
+      <label class="mini" id="f-held-wrap" style="display:none;align-items:center;gap:.35rem"><input type="checkbox" id="f-held"> Coins I hold</label>
+      <button class="btn small secondary hidden" id="f-clear">Clear</button>
+    </div>
+    <div class="mini" id="f-count" style="margin-top:.4rem"></div>
+  </div>
+
   <h2>Official markets</h2>
   <table><thead><tr><th>Symbol</th><th>Name</th><th>Price</th><th>Today</th><th>Risk</th><th>Health</th></tr></thead>
     <tbody id="official-rows"><tr><td colspan="6">Loading…</td></tr></tbody></table>
@@ -33,10 +44,36 @@
 <script src="js/config.js"></script>
 <script src="js/api.js"></script>
 <script>
+let ALL = [], HELD = new Set();
+const FILTER_IDS = ["f-search", "f-risk", "f-sort", "f-held"];
+function view(list) {
+  const q = document.getElementById("f-search").value.trim().toLowerCase(), risk = document.getElementById("f-risk").value, sort = document.getElementById("f-sort").value, held = document.getElementById("f-held").checked;
+  let out = list.filter(m => (!q || m.symbol.toLowerCase().includes(q) || (m.name || "").toLowerCase().includes(q)) && (!risk || m.risk_level === risk) && (!held || HELD.has(m.symbol)));
+  const by = { movers: (a, b) => Math.abs(b.change_pct) - Math.abs(a.change_pct), gainers: (a, b) => b.change_pct - a.change_pct, losers: (a, b) => a.change_pct - b.change_pct, price_hi: (a, b) => b.price - a.price, price_lo: (a, b) => a.price - b.price };
+  if (by[sort]) out = [...out].sort(by[sort]);
+  return out;
+}
+function onFilter() {
+  const active = document.getElementById("f-search").value || document.getElementById("f-risk").value || document.getElementById("f-sort").value || document.getElementById("f-held").checked;
+  document.getElementById("f-clear").classList.toggle("hidden", !active);
+  renderAll();
+}
 async function load() {
   if (!Auth.isLoggedIn()) document.getElementById("new-market-btn").classList.add("hidden");
+  else { try { const me = await Api.get("/api/profile/me"); HELD = new Set(me.holdings.map(h => h.symbol)); document.getElementById("f-held-wrap").style.display = "flex"; } catch (e) {} }
   try {
-    const markets = await Api.get("/api/markets");
+    ALL = await Api.get("/api/markets");
+    FILTER_IDS.forEach(id => document.getElementById(id).addEventListener(id === "f-search" ? "input" : "change", onFilter));
+    document.getElementById("f-clear").onclick = () => { document.getElementById("f-search").value = ""; document.getElementById("f-risk").value = ""; document.getElementById("f-sort").value = ""; document.getElementById("f-held").checked = false; onFilter(); };
+    renderAll();
+  } catch (e) {
+    document.getElementById("official-rows").innerHTML = `<tr><td colspan="6">Couldn't load markets: ${esc(e.message)}</td></tr>`;
+  }
+}
+function renderAll() {
+  try {
+    const markets = view(ALL);
+    document.getElementById("f-count").textContent = markets.length === ALL.length ? `${ALL.length} markets` : `Showing ${markets.length} of ${ALL.length} markets`;
     const official = markets.filter(m => !m.is_creator_market);
     const creator = markets.filter(m => m.is_creator_market && !m.is_bot_coin);
     const botCoins = markets.filter(m => m.is_bot_coin);
@@ -49,7 +86,7 @@ async function load() {
         <td class="${m.change_pct >= 0 ? 'pct-up' : 'pct-down'}">${pct(m.change_pct)}</td>
         <td><span class="badge-pill risk-${m.risk_level}">${m.risk_level}</span></td>
         <td><span class="badge-pill ${m.health}">${m.health}</span></td>
-      </tr>`).join("") || `<tr><td colspan="6">No official markets yet.</td></tr>`;
+      </tr>`).join("") || `<tr><td colspan="6">No official markets match.</td></tr>`;
 
     document.getElementById("creator-rows").innerHTML = creator.map(m => `
       <tr onclick="window.location='market.html?symbol=${esc(m.symbol)}'" style="cursor:pointer;">
@@ -59,7 +96,7 @@ async function load() {
         <td class="price">${money(m.price)}</td>
         <td class="${m.change_pct >= 0 ? 'pct-up' : 'pct-down'}">${pct(m.change_pct)}</td>
         <td><span class="badge-pill risk-${m.risk_level}">${m.risk_level}</span></td>
-      </tr>`).join("") || `<tr><td colspan="6">No creator-markets yet, be the first!</td></tr>`;
+      </tr>`).join("") || `<tr><td colspan="6">${ALL.some(m => m.is_creator_market) ? "No creator markets match your filters." : "No creator-markets yet, be the first!"}</td></tr>`;
     const botRow = m => `
       <tr onclick="window.location='market.html?symbol=${esc(m.symbol)}'" style="cursor:pointer;">
         <td class="symbol"><a href="market.html?symbol=${esc(m.symbol)}">${esc(m.symbol)}</a> <span title="Controlled by a bot">🤖</span></td>
@@ -72,7 +109,7 @@ async function load() {
     document.getElementById("bot-coins-section").classList.toggle("hidden", !botCoins.length);
     document.getElementById("bot-coin-rows").innerHTML = botCoins.map(botRow).join("");
   } catch (e) {
-    document.getElementById("official-rows").innerHTML = `<tr><td colspan="6">Couldn't load markets: ${esc(e.message)}</td></tr>`;
+    document.getElementById("official-rows").innerHTML = `<tr><td colspan="6">Couldn't show markets: ${esc(e.message)}</td></tr>`;
   }
 }
 load();

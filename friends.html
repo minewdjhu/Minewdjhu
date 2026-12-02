@@ -28,6 +28,12 @@ function ago(iso) {
 }
 async function run(fn, msg) { clearError($("error")); try { const r = await fn(); if (msg) ok(typeof msg === "function" ? msg(r) : msg); } catch (e) { bad(e); } await load(); if (typeof refreshFriendDot === "function") refreshFriendDot(); if (typeof scheduleBalanceRefresh === "function") scheduleBalanceRefresh(); }
 
+let VS = {};
+function versusLine(f) {
+  const v = VS[f.username]; if (!v || (v.wins + v.losses + v.ties) === 0) return "";
+  const lead = v.wins > v.losses ? "pos" : v.wins < v.losses ? "neg" : "";
+  return `<div class="small-text">⚔️ Head to head: <strong class="${lead}">you're ${v.wins}–${v.losses}${v.ties ? ` (${v.ties} tied)` : ""}</strong> against ${esc(f.name)} &middot; room rating ${v.my_rating} vs ${v.their_rating}</div>`;
+}
 function friendCard(f) {
   const span = f.next_at ? f.next_at - f.level_start : 1, into = f.next_at ? f.xp - f.level_start : 1, pct = f.next_at ? Math.min(100, Math.round(into / span * 100)) : 100;
   return `<div class="card friend-card">
@@ -37,18 +43,65 @@ function friendCard(f) {
         <div class="small-text">Seen ${ago(f.last_seen)} &middot; 🔥 ${f.streak}-day streak &middot; 🎯 ${f.quests_today}/3 quests today &middot; friends for ${Math.max(1, Math.floor((Date.now() - new Date(f.since + "Z")) / 86400000))} d</div></div>
       <div class="chip-row">
         <button class="btn small" ${f.spark_sent_today ? "disabled" : ""} onclick="spark('${esc(f.username)}')">${f.spark_sent_today ? "✨ Spark sent" : "✨ Send a spark"}</button>
+        <button class="btn small secondary" onclick="duelPrompt('${esc(f.username)}')">⚔️ Duel</button>
+        <a class="btn small secondary" href="shop.html#customisation" title="Buy a customisation for ${esc(f.name)}">🎁 Gift</a>
         <a class="btn small secondary" href="wallet.html">💸 Send MWD (no fee)</a>
         <button class="btn small secondary" onclick="removeFriend('${esc(f.username)}')">Remove</button></div></div>
+    ${versusLine(f)}
     <div class="xp-track" style="margin-top:.6rem;" title="${f.xp} XP"><div class="xp-fill" style="width:${pct}%"></div></div>
     <div class="small-text">${f.xp} XP ${f.next_at ? `&middot; ${f.next_at - f.xp} to the next level` : "&middot; top level!"}${f.spark_from_them_today ? " &middot; ✨ they sparked you today" : ""}${f.established ? "" : " &middot; <span style='opacity:.7'>MWD perks with this friend unlock after 24 hours</span>"}</div>
   </div>`;
 }
 
+
+function challengeCard(ch) {
+  if (!ch.enabled) return "";
+  const left = Math.max(0, new Date(ch.resets_at + "Z") - Date.now()), d = Math.floor(left / 86400000), h = Math.floor(left % 86400000 / 3600000);
+  return `<div class="card" style="margin-bottom:1rem;">
+    <div class="row-between"><strong>🏅 Weekly friend challenge</strong><span class="small-text">Resets Monday &middot; ${d}d ${h}h left${ch.wins ? ` &middot; you've won ${ch.wins} time${ch.wins === 1 ? "" : "s"}` : ""}</span></div>
+    <p class="small-text" style="margin:.3rem 0 .6rem;">Whoever grows their net worth the most among you and your friends wins the <strong>Weekly Winner</strong> badge. ${esc(ch.note)} You need at least ${ch.need_others} friends taking part, and everyone needs a trade.</p>
+    ${ch.board.length > 1 ? `<table class="tight"><thead><tr><th>#</th><th>Player</th><th>Growth this week</th><th>Trades</th></tr></thead><tbody>
+      ${ch.board.map((r, i) => `<tr class="${r.me ? "row-you" : ""}"><td>${i + 1}</td><td><a href="profile.html?username=${encodeURIComponent(r.username)}">${esc(r.name)}</a>${r.me ? " (you)" : ""}</td>
+        <td class="${r.growth >= 0 ? "pos" : "neg"}">${r.growth >= 0 ? "+" : ""}${r.growth.toFixed(2)}%</td><td>${r.trades}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="small-text">Add some friends to start a challenge.</div>`}
+  </div>`;
+}
+function duelStatus(d) {
+  if (d.status === "pending") return d.mine ? `Waiting for ${esc(d.other_name)} to accept <button class="btn small secondary" onclick="duelDo('cancel',${d.id})">Cancel</button>`
+    : `<button class="btn small" onclick="duelDo('accept',${d.id})">Accept (${money(d.stake)} MWD)</button> <button class="btn small secondary" onclick="duelDo('decline',${d.id})">Decline</button>`;
+  if (d.status === "active") return `⏳ ${timeLeft(d.ends_at)} &middot; you <strong class="${d.my_growth >= 0 ? "pos" : "neg"}">${d.my_growth >= 0 ? "+" : ""}${d.my_growth.toFixed(2)}%</strong> (${d.my_trades} trades) vs them <strong>${d.their_growth >= 0 ? "+" : ""}${d.their_growth.toFixed(2)}%</strong> (${d.their_trades})`;
+  if (d.status === "done") return d.result === "win" ? (d.won ? `<span class="pos">🏆 You won</span>` : `<span class="neg">You lost</span>`) : d.result === "tie" ? "Tie: stakes returned" : "No winner: stakes returned";
+  return d.status === "declined" ? "Declined" : "Cancelled";
+}
+function duelCard(du, friends) {
+  if (!du.enabled) return "";
+  const c = du.config;
+  return `<div class="card" style="margin-bottom:1rem;">
+    <strong>⚔️ Friend duels</strong>
+    <p class="small-text" style="margin:.3rem 0 .6rem;">A ${c.hours}-hour growth showdown with a friend. Each of you puts up a stake (${money(c.min_stake)} to ${money(c.max_stake)} MWD). Whoever's net worth grows by the bigger % wins the pot minus a ${c.cut_pct}% cut. Money you send or borrow doesn't count, and you each need ${c.min_trades}+ trades. A tie or no winner gives both stakes back. The loser only loses their own stake.</p>
+    ${friends.length ? `<form id="duel-form" class="chip-row"><select id="duel-who">${friends.map(f => `<option value="${esc(f.username)}">${esc(f.name)}</option>`).join("")}</select>
+      <input id="duel-stake" type="number" min="${c.min_stake}" max="${c.max_stake}" step="1" value="${c.min_stake}" style="max-width:8rem"><button class="btn small" type="submit">Challenge</button></form>` : `<div class="small-text">Add a friend to start a duel.</div>`}
+    ${du.duels.length ? `<table class="tight" style="margin-top:.7rem"><thead><tr><th>Against</th><th>Stake</th><th>Status</th></tr></thead><tbody>${du.duels.map(d => `<tr><td><a href="profile.html?username=${encodeURIComponent(d.other)}">${esc(d.other_name)}</a></td><td>${money(d.stake)}</td><td>${duelStatus(d)}</td></tr>`).join("")}</tbody></table>` : ""}
+  </div>`;
+}
+function ladderCard(friends) {
+  const rows = friends.map(f => ({ f, v: VS[f.username] })).filter(x => x.v && (x.v.wins + x.v.losses + x.v.ties) > 0).sort((a, b) => b.v.my_rating - a.v.my_rating);
+  if (!rows.length) return "";
+  return `<div class="card" style="margin-bottom:1rem;"><strong>🃏 Casino-room ladder</strong>
+    <p class="small-text" style="margin:.3rem 0 .6rem;">Your rating against each friend from room games (everyone starts at 1000). Beat someone who's rated higher than you and you gain more.</p>
+    <table class="tight"><thead><tr><th>Friend</th><th>Your rating</th><th>Their rating</th><th>Record (duels + rooms)</th></tr></thead><tbody>
+    ${rows.map(({ f, v }) => `<tr><td><a href="profile.html?username=${encodeURIComponent(f.username)}">${esc(f.name)}</a></td><td>${v.my_rating}</td><td>${v.their_rating}</td><td class="${v.wins > v.losses ? "pos" : v.wins < v.losses ? "neg" : ""}">${v.wins}–${v.losses}${v.ties ? `–${v.ties}` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function duelPrompt(name) { const sel = $("duel-who"); if (sel) { sel.value = name; sel.scrollIntoView({ block: "center" }); const st = $("duel-stake"); if (st) st.focus(); } }
+function duelDo(what, id) { run(() => Api.post("/api/duels/" + what, { id }), what === "accept" ? "Duel on! Make some trades." : "Done."); }
+
 async function load() {
-  let o, d, lb;
+  let o, d, lb, ch = { enabled: false }, du = { enabled: false, duels: [] };
   try { [o, d, lb] = await Promise.all([Api.get("/api/friends"), Api.get("/api/friends/duo"), Api.get("/api/friends/leaderboard")]); }
   catch (e) { $("content").innerHTML = ""; bad(e); return; }
   if (!o.enabled) { $("content").innerHTML = `<div class="card">Friends are taking a break right now. Check back soon.</div>`; return; }
+  try { [ch, du, VS] = await Promise.all([Api.get("/api/challenge"), Api.get("/api/duels"), Api.get("/api/friends/versus")]); } catch (e) { /* the extras are optional */ }
+  window.FRIEND_LIST = o.friends; window.DUEL_CFG = du.config;
   const s = o.settings;
   $("content").innerHTML = `
   <div class="card" style="margin-bottom:1rem;">
@@ -78,6 +131,10 @@ async function load() {
       : `<span class="small-text">Add a friend to play duo quests.</span>`}
   </div>
 
+  ${challengeCard(ch)}
+  ${duelCard(du, o.friends)}
+  ${ladderCard(o.friends)}
+
   <h2>Your friends (${o.friends.length})</h2>
   ${o.friends.length ? o.friends.map(friendCard).join("") : `<div class="card">No friends yet. Send a request above, or find someone on the <a href="players.html">Players page</a>.</div>`}
 
@@ -94,6 +151,7 @@ async function load() {
       <li><strong>💸 No fees</strong> when you send MWD to a friend.</li>
       <li><strong>🏅 Badges:</strong> <em>I Have Some Friends</em>, <em>Social Butterfly</em> (5 friends) and <em>Besties</em> (reach that level).</li>
       <li class="small-text">MWD rewards start once your accounts and the friendship are 24 hours old. Everything else works straight away.</li></ul></details>`;
+  const df = $("duel-form"); if (df) df.addEventListener("submit", e => { e.preventDefault(); run(() => Api.post("/api/duels/challenge", { username: $("duel-who").value, stake: Number($("duel-stake").value) }), "Challenge sent! Your stake is held until it's settled."); });
   $("add-form").addEventListener("submit", e => { e.preventDefault(); const v = $("add-name").value.trim(); if (v) run(() => Api.post("/api/friends/request", { username: v }), r => r.became_friends ? `You and ${r.username} are friends now!` : `Request sent to ${r.username}.`); });
 }
 function answer(id, what) { run(() => Api.post(`/api/friends/requests/${id}/${what}`), what === "accept" ? "You're friends now! 🎉" : what === "decline" ? "Declined." : "Cancelled."); }

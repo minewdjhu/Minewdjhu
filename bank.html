@@ -16,6 +16,8 @@
   <div id="error" class="alert error hidden"></div>
   <div id="success" class="alert success hidden"></div>
 
+  <div id="vault" class="card" style="margin:1rem 0"></div>
+
   <h2>Deposit</h2>
   <div class="trade-form"><input type="number" id="deposit-amount" min="0.01" step="0.01" placeholder="Amount">
     <button class="btn" onclick="doDeposit()">Deposit</button></div>
@@ -42,6 +44,7 @@ async function render() {
       <div class="stat-tile"><div class="label">Interest</div><div class="value">${b.interest_pct_per_day}%/day</div></div>
       <div class="stat-tile"><div class="label">Room left</div><div class="value">${money(b.capacity - b.balance)}</div></div>
     `;
+    renderVault();
     document.getElementById("recent-rows").innerHTML = b.recent_transactions.map(t => `
       <tr><td>${esc(t.type)}</td><td class="price">${money(t.amount)}</td><td>${esc(t.note || "")}</td><td>${new Date(t.ts).toLocaleString()}</td></tr>
     `).join("") || `<tr><td colspan="4">No activity yet.</td></tr>`;
@@ -50,6 +53,25 @@ async function render() {
   }
 }
 
+async function renderVault() {
+  const box = document.getElementById("vault");
+  try {
+    const u = await Api.get("/api/bank/upgrade");
+    if (!u.enabled) { box.classList.add("hidden"); return; }
+    const pips = u.ladder.map((c, i) => `<span title="${money(c)} MWD" style="flex:1;height:10px;border-radius:6px;background:${i <= u.tier ? "linear-gradient(90deg,var(--emerald),var(--sky))" : "var(--surface-2)"};border:1px solid var(--border)"></span>`).join("");
+    box.innerHTML = `<div class="row-between"><strong>🔐 Vault upgrades</strong><span class="mini">Tier ${u.tier} of ${u.max_tier}</span></div>
+      <div style="display:flex;gap:4px;margin:.6rem 0">${pips}</div>
+      ${u.next_capacity === null ? `<div class="mini">Your vault is at the top tier: ${money(u.capacity)} MWD of room. 🏆</div>`
+        : `<div class="row-between"><span>Raise your capacity from <strong>${money(u.capacity)}</strong> to <strong>${money(u.next_capacity)}</strong> MWD.</span><button class="btn small" onclick="doUpgrade(${u.cost})">Upgrade for ${money(u.cost)} MWD</button></div>
+        <div class="mini" style="margin-top:.3rem">The MWD you pay leaves the economy for good. Each tier costs more than the last, and there are ${u.max_tier} tiers in total.</div>`}`;
+  } catch (e) { box.classList.add("hidden"); }
+}
+async function doUpgrade(cost) {
+  const errEl = document.getElementById("error"), okEl = document.getElementById("success"); clearError(errEl); okEl.classList.add("hidden");
+  if (!confirm(`Upgrade your vault for ${money(cost)} MWD? That MWD is spent for good.`)) return;
+  try { const u = await Api.post("/api/bank/upgrade"); okEl.textContent = `Vault upgraded! You can now hold ${money(u.capacity)} MWD.`; okEl.classList.remove("hidden"); refreshBalance(); render(); }
+  catch (e) { showError(errEl, e); }
+}
 async function doDeposit() {
   const errEl = document.getElementById("error"), okEl = document.getElementById("success");
   clearError(errEl); okEl.classList.add("hidden");

@@ -17,6 +17,54 @@
 const viewingUsername = qs("username");
 const isOwn = !viewingUsername || viewingUsername === Auth.getUsername();
 
+
+const $ = id => document.getElementById(id);
+function friendsSection(X) {
+  if (X.friends === null || X.friends === undefined) return "";
+  if (X.friends.private) return `<h2>Friends</h2><div class="card mini">🔒 This player keeps their friends list private.</div>`;
+  if (!X.friends.count) return isOwn ? `<h2>Friends</h2><div class="card mini">No friends yet. <a href="friends.html">Add some</a>.${X.is_me ? " Only you can change who sees this list, in Account." : ""}</div>` : "";
+  return `<h2>Friends (${X.friends.count})</h2>${X.is_me ? `<div class="mini" style="margin:-.3rem 0 .5rem">${X.friends_private ? "🔒 Only you can see this list." : "Anyone can see this list. You can make it private in Account."}</div>` : ""}
+    <div class="pill-row">${X.friends.list.map(f => `<a class="badge-pill" href="profile.html?username=${encodeURIComponent(f.username)}" title="${esc(f.level)}">${f.emoji} ${esc(f.name)}</a>`).join("")}</div>`;
+}
+// A small line chart, drawn on a canvas. Used on the page and on the share card (nothing is sent to the server).
+function chartPath(ctx, pts, x0, y0, w, h) {
+  const vals = pts.map(p => p.value), lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
+  const X = i => x0 + (pts.length === 1 ? w / 2 : i / (pts.length - 1) * w), Y = v => y0 + h - (v - lo) / span * h;
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(X(i), Y(p.value)) : ctx.moveTo(X(i), Y(p.value)));
+  return { X, Y, lo, hi };
+}
+function drawChart(cv, pts) {
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, light = document.documentElement.getAttribute("data-mode") === "light";
+  const css = getComputedStyle(document.documentElement), line = css.getPropertyValue("--emerald").trim() || "#34d399", dim = css.getPropertyValue("--text-dim").trim() || "#a9b4d6";
+  ctx.clearRect(0, 0, W, H); const pad = { l: 70, r: 20, t: 20, b: 30 };
+  const g = chartPath(ctx, pts, pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b);
+  ctx.strokeStyle = dim; ctx.globalAlpha = .25; ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) { const y = pad.t + (H - pad.t - pad.b) * i / 3; ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke(); }
+  ctx.globalAlpha = 1; ctx.fillStyle = dim; ctx.font = "13px sans-serif"; ctx.textAlign = "right";
+  for (let i = 0; i <= 3; i++) { const v = g.hi - (g.hi - g.lo) * i / 3; ctx.fillText(Math.round(v).toLocaleString(), pad.l - 8, pad.t + (H - pad.t - pad.b) * i / 3 + 4); }
+  ctx.textAlign = "center"; ctx.fillText(pts[0].day.slice(5), pad.l, H - 8); ctx.fillText("today", W - pad.r - 14, H - 8);
+  chartPath(ctx, pts, pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b); ctx.strokeStyle = line; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.stroke();
+  const last = pts[pts.length - 1], lx = g.X(pts.length - 1), ly = g.Y(last.value); ctx.fillStyle = line; ctx.beginPath(); ctx.arc(lx, ly, 5, 0, 7); ctx.fill();
+  const first = pts[0].value, ch = first ? (last.value / first - 1) * 100 : 0, r = $("nw-range"); if (r) r.textContent = `${pts.length} day${pts.length === 1 ? "" : "s"} &middot; ${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%`.replace("&middot;", "·");
+}
+function shareCard(p, X) {
+  const cv = document.createElement("canvas"); cv.width = 1200; cv.height = 630; const ctx = cv.getContext("2d");
+  const bg = ctx.createLinearGradient(0, 0, 1200, 630); bg.addColorStop(0, "#0a0f1f"); bg.addColorStop(1, "#18234a"); ctx.fillStyle = bg; ctx.fillRect(0, 0, 1200, 630);
+  const glow = ctx.createRadialGradient(1000, 80, 10, 1000, 80, 500); glow.addColorStop(0, "rgba(56,189,248,.28)"); glow.addColorStop(1, "rgba(56,189,248,0)"); ctx.fillStyle = glow; ctx.fillRect(0, 0, 1200, 630);
+  const brand = ctx.createLinearGradient(40, 40, 100, 100); brand.addColorStop(0, "#34d399"); brand.addColorStop(1, "#38bdf8"); ctx.fillStyle = brand; ctx.beginPath(); ctx.roundRect(40, 36, 56, 56, 14); ctx.fill();
+  ctx.fillStyle = "#04121d"; ctx.font = "800 36px sans-serif"; ctx.textAlign = "center"; ctx.fillText("M", 68, 76);
+  ctx.textAlign = "left"; ctx.fillStyle = "#f1f5ff"; ctx.font = "700 30px sans-serif"; ctx.fillText("Minewdjhu", 112, 76);
+  const emoji = AVATAR_EMOJI[p.avatar] || ""; ctx.font = "700 54px sans-serif"; ctx.fillText((emoji ? emoji + " " : "") + (p.display_name || p.username), 40, 170);
+  ctx.fillStyle = "#a9b4d6"; ctx.font = "26px sans-serif"; if (X.bio) ctx.fillText(X.bio.length > 70 ? X.bio.slice(0, 67) + "…" : X.bio, 40, 210);
+  const stats = [["Net worth", money(p.net_worth) + " MWD"], ["Portfolio", money(p.portfolio_value)], ["Streak", p.current_streak_days + " days"], ["Badges", String(p.badges.filter(b => b.earned).length)]];
+  stats.forEach(([l, v], i) => { const x = 40 + i * 285; ctx.fillStyle = "#a9b4d6"; ctx.font = "20px sans-serif"; ctx.fillText(l.toUpperCase(), x, 270); ctx.fillStyle = "#f1f5ff"; ctx.font = "700 38px monospace"; ctx.fillText(v, x, 316); });
+  ctx.fillStyle = "rgba(255,255,255,.05)"; ctx.beginPath(); ctx.roundRect(40, 350, 1120, 230, 16); ctx.fill();
+  const pts = X.networth_history; const g = chartPath(ctx, pts, 70, 372, 1060, 186); ctx.strokeStyle = "#34d399"; ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.stroke();
+  ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc(g.X(pts.length - 1), g.Y(pts[pts.length - 1].value), 7, 0, 7); ctx.fill();
+  ctx.fillStyle = "#a9b4d6"; ctx.font = "20px sans-serif"; ctx.textAlign = "right"; ctx.fillText("Pretend money only. Play at minewdjhu", 1160, 610);
+  cv.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `minewdjhu-${p.username}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png");
+}
+
 async function render() {
   const content = document.getElementById("content");
   if (!isOwn && !viewingUsername) { content.innerHTML = "<p>No profile specified.</p>"; return; }
@@ -30,9 +78,22 @@ async function render() {
     return;
   }
 
+  let X = { bio: null, name_fx: "default", groups: [], friends: null, casino: [], networth_history: [] };
+  try { X = await Api.get(`/api/profile/${encodeURIComponent(p.username)}/extras`); } catch (e) { /* the extras are optional */ }
+  window.PX = X; window.PP = p;
   content.innerHTML = `
-    <h1>${esc(p.display_name || p.username)} ${p.is_admin ? '<span class="badge-pill admin-link" style="border-color:var(--warn); color:var(--warn);">staff</span>' : ''} ${p.is_risky_creator ? '<span class="badge-pill warn-risky">⚠ risky creator</span>' : ''}</h1>
-    ${p.title ? `<p class="subtitle">"${esc(p.title)}"</p>` : ''}
+    <div class="${cxCard(p.border, p.background)}" style="padding:1.1rem 1.2rem;margin-bottom:1rem;${p.background && p.background !== "default" ? "color:#fff;" : ""}">
+      <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+        ${cxAvatar(p.avatar, p.display_name || p.username, 72)}
+        <div style="flex:1;min-width:200px">
+          <h1 style="margin:0">${cxName(p.display_name || p.username, X.name_fx)} ${p.is_admin ? '<span class="badge-pill admin-link" style="border-color:var(--warn); color:var(--warn);">staff</span>' : ''} ${p.is_risky_creator ? '<span class="badge-pill warn-risky">⚠ risky creator</span>' : ''}</h1>
+          ${p.title ? `<div class="subtitle" style="margin:.1rem 0">"${esc(p.title)}"</div>` : ""}
+          ${X.bio ? `<div style="margin-top:.3rem">${esc(X.bio)}</div>` : (isOwn && !p.bot ? `<div class="mini"><a href="account.html">Add a bio</a> so people know who you are.</div>` : "")}
+          ${X.groups && X.groups.length ? `<div class="pill-row" style="margin-top:.4rem">${X.groups.map(g => `<a class="badge-pill" href="groups.html?id=${g.id}">${g.emoji} ${esc(g.name)}</a>`).join("")}</div>` : ""}
+          ${X.versus && (X.versus.wins + X.versus.losses + X.versus.ties) ? `<div class="mini" style="margin-top:.4rem">⚔️ You're <strong>${X.versus.wins}–${X.versus.losses}</strong> against ${esc(p.display_name || p.username)}</div>` : ""}
+        </div>
+      </div>
+    </div>
     ${p.bot ? `<div class="card"><div class="card-row" style="margin:0;"><span><span class="bot-tag">🤖 bot</span> ${p.bot.tracked ? "A tracked bot character" : "An ambient market bot"}. Not a person, and not on the leaderboard.</span>
         <strong class="${p.bot.profit >= 0 ? "pct-up" : "pct-down"}">${p.bot.profit >= 0 ? "+" : ""}${money(p.bot.profit)} (${p.bot.profit_pct}%) profit</strong></div>
       ${p.bot.bio ? `<p class="subtitle" style="margin:.5rem 0 0;">${esc(p.bot.bio)}</p>` : ""}
@@ -42,19 +103,26 @@ async function render() {
       <div class="stat-tile"><div class="label">Wallet</div><div class="value">${money(p.balance)}</div></div>
       <div class="stat-tile"><div class="label">Bank</div><div class="value">${money(p.bank_balance)}</div></div>
       <div class="stat-tile"><div class="label">Portfolio</div><div class="value">${money(p.portfolio_value)}</div></div>
-      <div class="stat-tile"><div class="label">Net worth</div><div class="value">${money(p.balance + p.bank_balance + p.portfolio_value)}</div></div>
+      <div class="stat-tile"><div class="label">Net worth</div><div class="value">${money(p.net_worth)}</div></div>
     </div>
     <div class="grid cols-2" style="margin-top:0.6rem;">
       <div class="stat-tile"><div class="label">Login streak</div><div class="value">${p.current_streak_days} days</div></div>
       <div class="stat-tile"><div class="label">Longest streak</div><div class="value">${p.longest_streak_days} days</div></div>
     </div>
 
-    ${isOwn ? `<p class="subtitle" style="margin-top:1rem;"><a href="account.html">Account settings, Discord linking &amp; customization →</a></p>` : ""}
+    ${isOwn ? `<p class="subtitle" style="margin-top:1rem;"><a href="account.html">Account settings, Discord linking &amp; customization →</a></p>
+      <div class="chip-row" style="margin-bottom:.6rem">${[["wallet.html", "👛 Wallet"], ["bank.html", "🏦 Bank"], ["shop.html", "🛍️ Shop"], ["groups.html", "🤝 Groups"], ["quests.html", "🎯 Quests"], ["arcade.html", "🕹️ Arcade"], ["predictions.html", "🔮 Predictions"], ["events.html", "🎉 Events"], ["leaderboard.html", "🏆 Leaderboard"], ["notifications.html", "🔔 Alerts"], ["account.html", "⚙️ Account"]].map(([h, l]) => `<a class="btn small secondary" href="${h}">${l}</a>`).join("")}</div>` : ""}
 
-    <h2>Badges</h2>
+    ${X.networth_history && X.networth_history.length > 1 ? `<h2>📈 Net worth history</h2>
+      <canvas id="nw-chart" class="chart-box" width="900" height="260"></canvas>
+      <div class="share-btn-row"><button class="btn small secondary" id="share-btn">🖼️ Download share card</button><span class="mini" id="nw-range"></span></div>` : ""}
+
+    <h2>Badges <span class="mini">${p.badges.filter(b => b.earned).length} of ${p.badges.length}</span></h2>
     <div class="chip-row">
-      ${p.badges.map(b => `<span class="badge-pill" title="${esc(b.description)}">${b.emoji} ${esc(b.name)}</span>`).join("") || "<span class='subtitle'>No badges yet.</span>"}
+      ${p.badges.filter(b => b.earned).map(b => `<span class="badge-pill" title="${esc(b.description)}">${b.emoji} ${esc(b.name)}</span>`).join("") || "<span class='subtitle'>No badges yet.</span>"}
     </div>
+
+    ${friendsSection(X)}
 
     <h2>Holdings</h2>
     <table><thead><tr><th>Symbol</th><th>Shares</th><th>Avg cost</th><th>Price</th><th>Value</th><th>P/L</th></tr></thead>
@@ -67,11 +135,15 @@ async function render() {
       `).join("") || `<tr><td colspan="6">No holdings yet.</td></tr>`}
       </tbody></table>
     ${p.credit && p.credit.loans_taken ? `<p class="small-text" style="margin-top:1rem;">💳 Credit record: ${p.credit.loans_taken} loan(s), ${p.credit.paid_on_time} paid on time, ${p.credit.paid_late} late${p.credit.overdue_now ? `, <span class="pct-down">${p.credit.overdue_now} overdue now</span>` : ""}.</p>` : ""}
+    ${X.casino && X.casino.length ? `<details class="why" style="margin-top:1.2rem;"><summary>🎰 Recent casino activity (last ${X.casino.length})</summary>
+      <table class="tight" style="margin-top:.6rem"><thead><tr><th>When</th><th>Game</th><th>Bet</th><th>Paid out</th><th>Result</th></tr></thead><tbody>${X.casino.map(c => `<tr><td>${new Date(c.ts + "Z").toLocaleString()}</td><td>${esc(c.game)}</td><td class="price">${money(c.bet)}</td><td class="price">${money(c.payout)}</td>
+        <td class="${c.payout - c.bet >= 0 ? "pct-up" : "pct-down"}">${c.payout - c.bet >= 0 ? "+" : ""}${money(c.payout - c.bet)}</td></tr>`).join("")}</tbody></table></details>` : ""}
     <details class="why" id="history" style="margin-top:1.2rem;">
       <summary>📜 Trade history (latest purchases and sales)</summary>
       <div id="history-body" class="small-text" style="margin-top:.6rem;">Loading…</div>
     </details>
   `;
+  if (X.networth_history && X.networth_history.length > 1) { drawChart($("nw-chart"), X.networth_history); const b = $("share-btn"); if (b) b.onclick = () => shareCard(p, X); }
   let historyLoaded = false;
   document.getElementById("history").addEventListener("toggle", async (ev) => {
     if (!ev.target.open || historyLoaded) return;

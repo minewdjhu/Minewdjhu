@@ -1,0 +1,96 @@
+/* Customisations, all drawn with CSS (no images to download). Loaded by api.js on every page.
+   Naming: .cx-border-*, .cx-bg-*, .cx-name-*, .cx-av (avatars), html[data-sbg] (site background), html[data-accent] (colour theme).
+   Honours the "reduce animations" setting (style.css switches all animation off) and works in light and dark mode. */
+@property --cx-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes cxSpin { to { --cx-a: 360deg; } }
+@keyframes cxPulse { 0%, 100% { box-shadow: 0 0 0 2px var(--c), 0 0 10px var(--c); } 50% { box-shadow: 0 0 0 2px var(--c), 0 0 26px var(--c); } }
+@keyframes cxDrift { from { background-position: 0 0, 0 0; } to { background-position: 400px 200px, 0 0; } }
+@keyframes cxShift { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+@keyframes cxFlicker { 0%, 18%, 22%, 62%, 100% { opacity: 1; } 20%, 60% { opacity: .55; } }
+@keyframes cxGlitch { 0%, 92%, 100% { transform: translate(0); } 94% { transform: translate(-2px, 1px); } 96% { transform: translate(2px, -1px); } }
+@keyframes cxFloat { from { transform: translateY(0); } to { transform: translateY(-120px); } }
+
+/* ---------- Profile frames (border) ---------- */
+.cx-frame { border: 2px solid var(--border); border-radius: var(--radius); }
+.cx-border-bronze { border-color: #b4783c; box-shadow: 0 0 0 1px #b4783c55; }
+.cx-border-silver { border-color: #cbd5e1; box-shadow: 0 0 12px #cbd5e155; }
+.cx-border-gold { border-color: #fbbf24; box-shadow: 0 0 16px #fbbf2455; }
+.cx-border-diamond { border-color: #67e8f9; box-shadow: 0 0 20px #67e8f966, inset 0 0 16px #67e8f922; }
+.cx-border-neon-pulse { --c: #22d3ee; border-color: var(--c); animation: cxPulse 2.4s ease-in-out infinite; }
+.cx-border-emerald-glow { border-color: #34d399; box-shadow: 0 0 22px #34d39966, inset 0 0 14px #34d39922; }
+.cx-border-ice { border-color: #bae6fd; box-shadow: 0 0 18px #7dd3fc88, inset 0 0 18px #e0f2fe33; }
+.cx-border-fire { border-color: #fb923c; box-shadow: 0 0 22px #f9731688, 0 -6px 26px #ef444455; }
+.cx-border-rainbow, .cx-border-gold-shimmer, .cx-border-glitch, .cx-border-void {
+  border: 3px solid transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, conic-gradient(from var(--cx-a), #f43f5e, #fbbf24, #4ade80, #38bdf8, #a78bfa, #f43f5e) border-box;
+  animation: cxSpin 6s linear infinite;
+}
+.cx-border-gold-shimmer { background: linear-gradient(var(--surface), var(--surface)) padding-box, conic-gradient(from var(--cx-a), #92400e, #fde68a, #f59e0b, #fff7ae, #92400e) border-box; animation-duration: 4s; box-shadow: 0 0 20px #fbbf2444; }
+.cx-border-void { background: linear-gradient(var(--surface), var(--surface)) padding-box, conic-gradient(from var(--cx-a), #0f0a1f, #7c3aed, #0f0a1f, #1e1b4b, #0f0a1f) border-box; box-shadow: 0 0 24px #7c3aed55; animation-duration: 9s; }
+.cx-border-glitch { background: linear-gradient(var(--surface), var(--surface)) padding-box, conic-gradient(from var(--cx-a), #22d3ee, #f43f5e, #22d3ee, #111, #f43f5e, #22d3ee) border-box; animation: cxSpin 3s linear infinite, cxGlitch 4s steps(1) infinite; }
+
+/* ---------- Card backgrounds ---------- */
+.cx-bg-stars { background-image: radial-gradient(1.5px 1.5px at 20% 30%, #fff9, transparent), radial-gradient(1px 1px at 70% 60%, #fff8, transparent), radial-gradient(1.5px 1.5px at 85% 20%, #fff9, transparent), radial-gradient(1px 1px at 40% 80%, #fff7, transparent); background-color: #0f1736; }
+.cx-bg-waves { background: repeating-radial-gradient(circle at 0 120%, #0ea5e922 0 14px, transparent 14px 28px), #0c1d3a; }
+.cx-bg-grid { background: linear-gradient(#38bdf822 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, #38bdf822 1px, transparent 1px) 0 0 / 24px 24px, #0c1630; }
+.cx-bg-circuit { background: linear-gradient(90deg, #34d39922 2px, transparent 2px) 0 0 / 38px 38px, linear-gradient(#34d39922 2px, transparent 2px) 0 0 / 38px 38px, radial-gradient(circle at 19px 19px, #34d39955 3px, transparent 4px) 0 0 / 38px 38px, #0b1a1f; }
+.cx-bg-sunset { background: linear-gradient(160deg, #7c2d92, #e11d48 45%, #fb923c 80%, #fde68a); }
+.cx-bg-blossom { background: radial-gradient(circle at 15% 20%, #fbcfe8aa 0 10%, transparent 11%), radial-gradient(circle at 80% 70%, #f9a8d4aa 0 12%, transparent 13%), radial-gradient(circle at 55% 15%, #fce7f3aa 0 8%, transparent 9%), linear-gradient(135deg, #831843, #be185d 60%, #f472b6); }
+.cx-bg-aurora { background: linear-gradient(120deg, #0f766e, #4f46e5 40%, #a21caf 70%, #0f766e) 0 50% / 300% 100%; animation: cxShift 14s linear infinite; }
+.cx-bg-confetti { background: radial-gradient(#f43f5e 2px, transparent 3px) 0 0 / 34px 34px, radial-gradient(#fbbf24 2px, transparent 3px) 17px 17px / 34px 34px, radial-gradient(#38bdf8 2px, transparent 3px) 8px 26px / 34px 34px, #1e1b4b; }
+.cx-bg-ocean-deep { background: linear-gradient(180deg, #0369a1, #0c4a6e 55%, #082f49); }
+.cx-bg-nebula { background: radial-gradient(circle at 25% 30%, #c026d3aa, transparent 45%), radial-gradient(circle at 75% 65%, #2563ebaa, transparent 50%), radial-gradient(1.5px 1.5px at 60% 20%, #fff, transparent), #0b0720; }
+.cx-bg-lava { background: radial-gradient(circle at 20% 100%, #fde047, #f97316 25%, transparent 55%), radial-gradient(circle at 80% 90%, #ef4444, transparent 50%), #3b0a0a; }
+.cx-bg-matrix { background: repeating-linear-gradient(0deg, #22c55e33 0 2px, transparent 2px 14px), repeating-linear-gradient(90deg, #052e16 0 18px, #064e3b 18px 20px); animation: cxDrift 9s linear infinite; background-color: #02140a; }
+.cx-bg-cyber-rain { background: repeating-linear-gradient(100deg, #22d3ee33 0 2px, transparent 2px 22px), linear-gradient(180deg, #0b1020, #1e1b4b); background-size: 44px 100%, 100% 100%; animation: cxDrift 6s linear infinite; }
+
+/* ---------- Name effects ---------- */
+.cx-name-glow { text-shadow: 0 0 10px currentColor; }
+.cx-name-ocean, .cx-name-ember, .cx-name-rainbow, .cx-name-shimmer, .cx-name-gold { -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; background-size: 200% 100%; }
+.cx-name-ocean { background-image: linear-gradient(90deg, #38bdf8, #34d399, #38bdf8); }
+.cx-name-ember { background-image: linear-gradient(90deg, #f97316, #facc15, #ef4444, #f97316); }
+.cx-name-rainbow { background-image: linear-gradient(90deg, #f43f5e, #fbbf24, #4ade80, #38bdf8, #a78bfa, #f43f5e); animation: cxShift 5s linear infinite; }
+.cx-name-shimmer { background-image: linear-gradient(110deg, #cbd5e1 30%, #fff 45%, #cbd5e1 60%); animation: cxShift 3s linear infinite; }
+.cx-name-gold { background-image: linear-gradient(90deg, #b45309, #fde68a, #f59e0b, #b45309); animation: cxShift 6s linear infinite; }
+.cx-name-neon-flicker { color: #67e8f9; text-shadow: 0 0 6px #22d3ee, 0 0 18px #22d3ee; animation: cxFlicker 3.5s infinite; }
+.cx-name-glitch { text-shadow: 2px 0 #f43f5e, -2px 0 #22d3ee; animation: cxGlitch 4s steps(1) infinite; display: inline-block; }
+
+/* ---------- Avatars: an emoji on a coloured disc ---------- */
+.cx-av { --s: 56px; width: var(--s); height: var(--s); border-radius: 50%; display: inline-grid; place-items: center; font-size: calc(var(--s) * .55); line-height: 1; flex: 0 0 auto;
+  background: linear-gradient(135deg, var(--surface-2), var(--bg-2)); border: 2px solid var(--border); font-weight: 700; user-select: none; }
+.cx-av.r-common { border-color: #94a3b8; } .cx-av.r-rare { border-color: #38bdf8; box-shadow: 0 0 10px #38bdf855; }
+.cx-av.r-epic { border-color: #a78bfa; box-shadow: 0 0 14px #a78bfa77; } .cx-av.r-legendary { border-color: #fbbf24; box-shadow: 0 0 18px #fbbf2499; background: linear-gradient(135deg, #78350f, #1c1917); }
+
+/* ---------- Colour themes (accent across the whole site) ---------- */
+html[data-accent="midnight"] { --accent: #818cf8; --emerald: #818cf8; --sky: #60a5fa; }
+html[data-accent="sunrise"] { --accent: #fb923c; --emerald: #fb923c; --sky: #f472b6; }
+html[data-accent="forest"] { --accent: #4ade80; --emerald: #4ade80; --sky: #2dd4bf; }
+html[data-accent="neon"] { --accent: #22d3ee; --emerald: #22d3ee; --sky: #e879f9; }
+html[data-accent="mono"] { --emerald: #cbd5e1; --sky: #94a3b8; --violet: #94a3b8; }
+html[data-accent="ruby"] { --emerald: #fb7185; --sky: #f472b6; }
+html[data-accent="amethyst"] { --emerald: #c084fc; --sky: #818cf8; }
+html[data-accent="arctic"] { --emerald: #7dd3fc; --sky: #a5f3fc; }
+html[data-accent="mint"] { --emerald: #6ee7b7; --sky: #5eead4; }
+html[data-accent="gold-rush"] { --emerald: #fbbf24; --sky: #fde68a; }
+html[data-accent="synthwave"] { --emerald: #f472b6; --sky: #22d3ee; --violet: #c084fc; }
+
+/* ---------- Site backgrounds (the whole website, just for you). Soft overlays so text stays readable in light and dark. ---------- */
+html[data-sbg="pastel"] body, .sbg-prev[data-sbg="pastel"] { background-image: linear-gradient(135deg, #f9a8d433, #a5b4fc33 50%, #99f6e433); background-attachment: fixed; }
+html[data-sbg="grid-glow"] body, .sbg-prev[data-sbg="grid-glow"] { background-image: linear-gradient(#38bdf81a 1px, transparent 1px), linear-gradient(90deg, #38bdf81a 1px, transparent 1px), radial-gradient(600px 400px at 50% 0, #38bdf822, transparent); background-size: 40px 40px, 40px 40px, 100% 100%; background-attachment: fixed; }
+html[data-sbg="waves"] body, .sbg-prev[data-sbg="waves"] { background-image: repeating-radial-gradient(circle at 50% 130%, #0ea5e91f 0 40px, transparent 40px 80px); background-attachment: fixed; animation: cxDrift 40s linear infinite; }
+html[data-sbg="sunset-sky"] body, .sbg-prev[data-sbg="sunset-sky"] { background-image: linear-gradient(180deg, #7c2d9233, #e11d4826 40%, #fb923c22 75%, transparent); background-attachment: fixed; }
+html[data-sbg="forest-mist"] body, .sbg-prev[data-sbg="forest-mist"] { background-image: radial-gradient(800px 500px at 20% 100%, #16a34a2e, transparent), radial-gradient(700px 400px at 90% 0, #0d94882b, transparent); background-attachment: fixed; }
+html[data-sbg="aurora"] body, .sbg-prev[data-sbg="aurora"] { background-image: linear-gradient(120deg, #0f766e33, #4f46e533 40%, #a21caf33 70%, #0f766e33); background-size: 300% 100%; background-attachment: fixed; animation: cxShift 40s linear infinite; }
+html[data-sbg="starfield"] body, .sbg-prev[data-sbg="starfield"] { background-image: radial-gradient(1.5px 1.5px at 10% 20%, #fff9, transparent), radial-gradient(1px 1px at 30% 70%, #fff8, transparent), radial-gradient(1.5px 1.5px at 60% 40%, #fffa, transparent), radial-gradient(1px 1px at 80% 85%, #fff8, transparent), radial-gradient(1px 1px at 90% 15%, #fff9, transparent); background-size: 260px 260px; background-attachment: fixed; }
+html[data-sbg="deep-space"] body, .sbg-prev[data-sbg="deep-space"] { background-image: radial-gradient(900px 600px at 80% 10%, #7c3aed38, transparent), radial-gradient(800px 500px at 10% 90%, #2563eb30, transparent), radial-gradient(1.5px 1.5px at 25% 35%, #fff9, transparent), radial-gradient(1px 1px at 70% 75%, #fff8, transparent); background-size: 100% 100%, 100% 100%, 300px 300px, 240px 240px; background-attachment: fixed; }
+html[data-sbg="particles"] body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(3px 3px at 10% 100%, #fde68aaa, transparent), radial-gradient(2px 2px at 35% 100%, #67e8f9aa, transparent), radial-gradient(3px 3px at 60% 100%, #f9a8d4aa, transparent), radial-gradient(2px 2px at 85% 100%, #a7f3d0aa, transparent);
+  background-size: 100% 600px; background-repeat: repeat-x; animation: cxFloat 9s linear infinite alternate; }
+html[data-sbg="particles"] #nav, html[data-sbg="particles"] main { position: relative; z-index: 1; }
+
+.sbg-prev { height: 70px; border-radius: 12px; border: 1px solid var(--border); background-color: var(--bg); background-attachment: scroll !important; }
+.sbg-prev[data-sbg="particles"] { background-image: radial-gradient(3px 3px at 20% 70%, #fde68a, transparent), radial-gradient(2px 2px at 50% 40%, #67e8f9, transparent), radial-gradient(3px 3px at 80% 60%, #f9a8d4, transparent); }
+.cx-swatch { height: 70px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; padding: 0.4rem; text-align: center; }
+.cx-card { display: grid; gap: 0.5rem; }
+.cx-card .rar { font-size: 0.72rem; text-transform: uppercase; letter-spacing: .08em; }
+.rar-common { color: #94a3b8; } .rar-rare { color: #38bdf8; } .rar-epic { color: #a78bfa; } .rar-legendary { color: #fbbf24; }

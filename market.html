@@ -42,7 +42,8 @@ async function render() {
     try { tag = await Api.get("/api/risk/my-tag"); } catch (e) { /* ignore */ }
   }
 
-  window.__project = m.project;
+  window.__project = m.project; window.__held = holding ? holding.shares : 0;
+  setTimeout(loadIndexCard, 0);
   const isOwner = Auth.isLoggedIn() && Auth.getUsername() === m.creator_username;
 
   content.innerHTML = `
@@ -67,6 +68,7 @@ async function render() {
     ${m.is_bot_coin ? `<p class="small-text" style="margin:.2rem 0 .6rem;">⚠️ This coin is controlled by a simulated trader. Like any creator coin, its owner can take money out or rug pull it.</p>` : ""}
 
     <div class="chart-wrap"><canvas class="spark" id="chart"></canvas></div>
+    ${m.symbol === "MWDX" ? `<div id="index-card"></div>` : ""}
 
     <details class="why">
       <summary>Why is this ${m.health}? (Understand)</summary>
@@ -90,11 +92,13 @@ async function render() {
         <div class="card"><strong>Buy ${esc(m.symbol)}</strong>
           <div class="trade-form"><label>Shares<input type="number" step="0.0001" min="0.0001" id="buy-shares" oninput="quotePreview('buy')"></label>
           <button class="btn" onclick="doTrade('buy')">Buy</button></div>
+          <div class="quick-row" title="Fill in the amount for you"><button type="button" onclick="quickBuy(.25)">25%</button><button type="button" onclick="quickBuy(.5)">50%</button><button type="button" onclick="quickBuy(1)">Max</button><span class="mini">of your wallet</span></div>
           <div id="buy-quote" class="small-text quote-line">${m.creator_model === 2 ? `A creator coin: <strong>${m.creator_fee_pct}%</strong> of each purchase goes to its creator (taken from what you pay, never from a sale). Type a number of shares to see the exact split.` : "Type a number of shares to see what they'd cost."}</div>
           ${m.project ? `<p class="small-text" style="margin:.5rem 0 0;">🔒 Project stock: tight price range. If the project fails, only ${m.project.refund_pct}% of what you put in comes back. You can sell any time.</p>` : ""}</div>
         <div class="card"><strong>Sell ${esc(m.symbol)}</strong>
           <div class="trade-form"><label>Shares<input type="number" step="0.0001" min="0.0001" id="sell-shares" oninput="quotePreview('sell')" ${holding ? `max="${holding.shares}"` : ""}></label>
           <button class="btn secondary" onclick="doTrade('sell')">Sell</button></div>
+          ${holding ? `<div class="quick-row"><button type="button" onclick="quickSell(.25)">Sell 25%</button><button type="button" onclick="quickSell(1)">Sell all</button></div>` : ""}
           <div id="sell-quote" class="small-text quote-line">Type a number of shares to see what you'd receive.</div>
           ${holding ? `<p class="subtitle">You hold ${holding.shares.toFixed(4)} shares (avg cost ${money(holding.avg_cost)})</p>` : ""}
         </div>
@@ -194,7 +198,8 @@ function quotePreview(side) {
       const q = await Api.get(`/api/markets/${symbol}/quote?shares=${v}&side=${side}`);
       if (parseFloat(input.value) !== v) return;                          // they kept typing: a newer answer is on its way
       if (side === "sell") {
-        box.innerHTML = `You'd receive about <strong>${money(q.total)} MWD</strong> <span class="small-text">(${money(q.gross)} less a ${money(q.platform_fee)} fee)</span>`;
+        box.innerHTML = `You'd receive about <strong>${money(q.total)} MWD</strong> <span class="small-text">(${money(q.gross)} less a ${money(q.platform_fee)} fee${q.quick_flip_fee > 0 ? ` and a ${money(q.quick_flip_fee)} quick-flip fee` : ""})</span>`
+          + (q.note ? `<br><span class="small-text">⏱️ ${esc(q.note)}. It stays in the coin, and fades to nothing if you hold for a few hours.</span>` : "");
         return;
       }
       const have = parseFloat(sessionStorage.getItem("mwd_balance"));
@@ -207,6 +212,56 @@ function quotePreview(side) {
       }
     } catch (e) { box.textContent = e.message; }
   }, 250);
+}
+
+
+// ---- quick-trade buttons: they only fill the box in, you still press Buy or Sell ----
+async function quickBuy(frac) {
+  const input = document.getElementById("buy-shares"), box = document.getElementById("buy-quote"); if (!input) return;
+  const have = parseFloat(sessionStorage.getItem("mwd_balance")); if (!(have > 0)) { box.textContent = "Your wallet looks empty."; return; }
+  try {
+    const one = await Api.get(`/api/markets/${symbol}/quote?shares=1&side=buy`);
+    let shares = Math.floor((have * frac / (one.total || currentMarket.price)) * 1e4) / 1e4;
+    for (let i = 0; i < 4 && shares > 0; i++) {          // creator coins get dearer as you buy: shrink until it fits
+      const q = await Api.get(`/api/markets/${symbol}/quote?shares=${shares}&side=buy`), budget = have * frac * (frac >= 1 ? 0.999 : 1);
+      if (q.total <= budget) break; shares = Math.floor(shares * (budget / q.total) * 0.995 * 1e4) / 1e4;
+    }
+    input.value = shares > 0 ? shares : ""; quotePreview("buy");
+  } catch (e) { box.textContent = e.message; }
+}
+function quickSell(frac) {
+  const input = document.getElementById("sell-shares"); if (!input) return;
+  const held = currentMarket && window.__held ? window.__held : parseFloat(input.max);
+  input.value = frac >= 1 ? held : Math.floor(held * frac * 1e4) / 1e4; quotePreview("sell");
+}
+async function loadIndexCard() {
+  const el = document.getElementById("index-card"); if (!el) return;
+  try {
+    const b = await Api.get("/api/index"), icon = b.mood === "rising" ? "🟢" : b.mood === "declining" ? "🔴" : "🟡";
+    el.innerHTML = `<div class="card" style="margin:1rem 0"><strong>${icon} Market mood: ${b.mood}</strong>
+      <div class="mini" style="margin-top:.3rem">Over the last 24 hours, <strong class="pos">${b.rising} coins rose</strong>, <strong class="neg">${b.falling} fell</strong> and ${b.flat} stayed flat (average ${b.avg_change_pct >= 0 ? "+" : ""}${b.avg_change_pct}%).</div>
+      <div class="mini" style="margin-top:.4rem">The MWD Index follows the average of every official coin, each counted from 100 so expensive coins don't count for more. Its price comes from a formula, not from people buying or selling it, so nobody can pump it. Creator, bot and sandbox coins are left out.</div></div>`;
+  } catch (e) { el.innerHTML = ""; }
+}
+async function creatorBlock() {
+  const u = document.getElementById("fp-user").value.trim(); if (!u) return;
+  try { await Api.post(`/api/markets/${symbol}/creator/block`, { username: u }); loadCreatorPanel(currentMarket, true); } catch (e) { alert(e.message); }
+}
+async function creatorUnblock(u) { try { await Api.post(`/api/markets/${symbol}/creator/unblock`, { username: u }); loadCreatorPanel(currentMarket, true); } catch (e) { alert(e.message); } }
+async function creatorCap(v) { try { await Api.post(`/api/markets/${symbol}/creator/player-cap`, { cap: Number(v) || 0 }); loadCreatorPanel(currentMarket, true); } catch (e) { alert(e.message); } }
+function fairPlayHtml(fp) {
+  const caps = [0, 250, 500, 1000, 2500, 5000];
+  return `<h3>🛡️ Fair play for your coin</h3>
+    <p class="small-text" style="margin:.2rem 0 .6rem">Players who rapidly buy big and dump (ping-pong) can whip a coin up and down. ${fp.guards_on ? `The game already protects every creator coin: shares sold within ${fp.flip_hours}h of buying pay a quick-flip fee (up to ${fp.flip_fee_pct}%, fading away) that stays <em>inside your coin</em>, one purchase can't lift the price more than ${fp.impact_pct}% at once, and nobody can make more than ${fp.trades_per_hour} trades in it an hour.` : "Automatic protections are switched off by the admin right now."} You can add your own limits on top:</p>
+    <div class="grid cols-2">
+      <div><strong>Limit per investor</strong><div class="mini">The most MWD any one player can have in your coin.</div>
+        <div class="chip-row" style="margin-top:.4rem">${caps.map(c => `<button class="btn small ${((fp.player_cap || 0) === c) ? "" : "secondary"}" onclick="creatorCap(${c})">${c ? money(c) : "No limit"}</button>`).join("")}</div></div>
+      <div><strong>Pause a player from buying</strong><div class="mini">They can still sell any time, so nobody is ever trapped. Up to ${fp.max_blocks} players.</div>
+        <div class="trade-form" style="margin-top:.4rem"><input id="fp-user" placeholder="Username" maxlength="20"><button class="btn small secondary" onclick="creatorBlock()">Pause</button></div>
+        ${fp.blocked.length ? `<div class="pill-row" style="margin-top:.4rem">${fp.blocked.map(b => `<span class="badge-pill">${esc(b.name)} <button class="link-btn" title="Let them buy again" onclick="creatorUnblock('${esc(b.username)}')">&times;</button></span>`).join("")}</div>` : ""}</div></div>
+    <details class="why" style="margin-top:.8rem" ${fp.traders.some(t => t.churn) ? "open" : ""}><summary>Busiest traders in the last 24 hours ${fp.traders.some(t => t.churn) ? "⚠️ ping-pong spotted" : ""}</summary>
+      ${fp.traders.length ? `<table class="tight" style="margin-top:.5rem"><thead><tr><th>Player</th><th>Buys</th><th>Sells</th><th>Volume</th><th>Holds</th><th></th></tr></thead><tbody>${fp.traders.map(t => `<tr><td>${esc(t.name)}${t.churn ? ` <span class="badge-pill warn-risky" title="Bought and sold 3+ times each in a day">ping-pong</span>` : ""}</td><td>${t.buys}</td><td>${t.sells}</td><td>${money(t.volume)}</td><td>${money(t.holds)}</td>
+        <td>${t.blocked ? `<span class="mini">paused</span>` : `<button class="btn small secondary" onclick="document.getElementById('fp-user').value='${esc(t.username)}';creatorBlock()">Pause buying</button>`}</td></tr>`).join("")}</tbody></table>` : `<div class="mini">No trading yet.</div>`}</details>`;
 }
 
 const evLabel = { creator_withdrawal: "took out", creator_topup: "added", rug_pull: "RUG PULL", creator_details: "changed the details" };
@@ -251,6 +306,7 @@ async function loadCreatorPanel(m, isOwner) {
 
       <details class="why" style="margin-top:1rem;"><summary>Change name or description (costs ${money(o.detail_fee)} MWD)</summary>
         <div class="form-grid" style="margin-top:.6rem;"><label>Name<input id="cd-name" maxlength="80" value="${esc(m.name)}"></label><label style="grid-column:span 2;">Description<input id="cd-desc" maxlength="500" value="${esc(m.description || "")}"></label><button class="btn secondary" onclick="creatorDetails()">Save changes</button></div></details>
+      ${fairPlayHtml(o.fair_play)}
       <details class="why"><summary>Your fee and equity records</summary>${o.ledger.length ? `<table class="tight"><thead><tr><th>When</th><th>What</th><th>Amount</th><th>Fee</th><th>Went into the coin</th></tr></thead><tbody>${o.ledger.map(e => `<tr><td>${new Date(e.ts + "Z").toLocaleString()}</td><td>${esc(e.kind === "equity_add" ? "you added equity" : e.kind)}${e.bot ? ' <span class="bot-tag">🤖</span>' : ""}${e.note ? `<div class="small-text">${esc(e.note)}</div>` : ""}</td><td>${money(e.gross)}</td><td>${e.fee ? `${money(e.fee)} (${e.fee_pct.toFixed(1)}%)` : "-"}</td><td>${money(e.invested)}</td></tr>`).join("")}</tbody></table>` : "<p class='small-text'>Nothing yet.</p>"}</details>
       <details class="why"><summary>Public activity feed</summary>${feedHtml(s.feed)}</details>
       <p class="small-text">Your coin can only be removed by an admin.</p>`;
