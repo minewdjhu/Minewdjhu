@@ -10,7 +10,7 @@ const ROOT = window.location.pathname.includes("/admin/") ? "../" : "";
 // --- Update 6: player preferences (light theme, reduce animations, tab bar) and personal cosmetics, applied before the page draws ---
 const Prefs = {
   KEY: "mwd_prefs",
-  get() { try { return Object.assign({ mode: "dark", reduce: false, tabbar: "auto" }, JSON.parse(localStorage.getItem(this.KEY) || "{}")); } catch (e) { return { mode: "dark", reduce: false, tabbar: "auto" }; } },
+  get() { const d = { mode: "dark", reduce: false, tabbar: "auto", emoji: true, title: "plain", tips: "smart" }; try { return Object.assign(d, JSON.parse(localStorage.getItem(this.KEY) || "{}")); } catch (e) { return d; } },
   set(patch) { try { localStorage.setItem(this.KEY, JSON.stringify(Object.assign(this.get(), patch))); } catch (e) {} this.apply(); },
   isStandalone() { return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; },
   apply() {
@@ -159,9 +159,12 @@ function renderNav() {
   const here = window.location.pathname.split("/").pop() || "index.html";
   const link = (href, label) =>
     `<a href="${ROOT}${href}" class="${here === href ? "current" : ""}">${label}</a>`;
+  const emo = Prefs.get().emoji;
+  const L = (icon, text) => (emo ? icon + " " : "") + text;          // "Show emojis in the menu" (Account page): every link, or none
+  const gameName = Prefs.get().title === "stocks" ? "Minewdjhu Stocks" : "Minewdjhu";
   el.innerHTML = `
     <div class="nav-inner">
-      <a class="brand" href="${ROOT}index.html"><span class="brand-mark">M</span><span>Minewdjhu</span></a>
+      <a class="brand" href="${ROOT}index.html"><span class="brand-mark">M</span><span>${gameName}</span></a>
       ${loggedIn ? `<a class="nav-balance" id="nav-balance" href="${ROOT}wallet.html" title="Your wallet: send money, daily bonus, loans">
         <span class="nav-balance-coin" aria-hidden="true"></span>
         <span class="nav-balance-label">Wallet</span>
@@ -169,23 +172,24 @@ function renderNav() {
       </a>` : ""}
       <button class="nav-toggle" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')">Menu</button>
       <nav class="mainnav">
-        ${link("markets.html", "Markets")}
-        ${link("bank.html", "Bank")}
-        ${link("arcade.html", "Arcade")}
-        ${link("casino.html", "Casino")}
-        ${link("predictions.html", "Predict")}
-        ${link("shop.html", "Shop")}
-        ${link("events.html", "Events")}
-        ${link("news.html", "News")}
-        ${link("players.html", "Players")}
-        ${loggedIn && !Auth.isAdmin() ? link("friends.html", `👥 Friends<span class="nav-dot hidden" id="friend-dot"></span>`) : ""}
-        ${loggedIn && !Auth.isAdmin() ? link("groups.html", "🤝 Groups") : ""}
-        ${loggedIn && !Auth.isAdmin() ? link("quests.html", `🎯 Quests<span class="nav-dot hidden" id="quest-dot"></span>`) : ""}
-        <details class="nav-more"><summary>More</summary><div>
-          ${link("wallet.html", "Wallet &amp; loans")}
-          ${link("leaderboard.html", "Leaderboard")}
-          ${link("records.html", "Records")}
-          ${link("badges.html", "Badges")}
+        ${link("markets.html", L("📈", "Markets"))}
+        ${link("bank.html", L("🏦", "Bank"))}
+        ${link("arcade.html", L("🕹️", "Arcade"))}
+        ${link("casino.html", L("🎰", "Casino"))}
+        ${link("predictions.html", L("🔮", "Predict"))}
+        ${link("shop.html", L("🛍️", "Shop"))}
+        ${link("events.html", L("🎉", "Events"))}
+        ${link("news.html", L("📰", "News"))}
+        ${link("players.html", L("🧑‍🤝‍🧑", "Players"))}
+        ${loggedIn && !Auth.isAdmin() ? link("friends.html", `${L("👥", "Friends")}<span class="nav-dot hidden" id="friend-dot"></span>`) : ""}
+        ${loggedIn && !Auth.isAdmin() ? link("groups.html", L("🤝", "Groups")) : ""}
+        ${loggedIn && !Auth.isAdmin() ? link("quests.html", `${L("🎯", "Quests")}<span class="nav-dot hidden" id="quest-dot"></span>`) : ""}
+        <details class="nav-more"><summary>${L("⋯", "More")}</summary><div>
+          ${loggedIn && !Auth.isAdmin() ? link("customise.html", L("🎨", "Customise")) : ""}
+          ${link("wallet.html", L("👛", "Wallet &amp; loans"))}
+          ${link("leaderboard.html", L("🏆", "Leaderboard"))}
+          ${link("records.html", L("🏅", "Records"))}
+          ${link("badges.html", L("🎖️", "Badges"))}
         </div></details>
       </nav>
       <div class="nav-user">
@@ -206,6 +210,8 @@ function renderNav() {
   refreshLiveBanner();
   renderInstallBanner();
   renderTabbar();
+  Tips.apply();
+  applyGameName();
 }
 
 // --- "Something is happening" banner (live events and open predictions) ------
@@ -401,21 +407,25 @@ document.addEventListener("DOMContentLoaded", () => { renderNav(); trackExplorer
 // --- Personal cosmetics: the shop stylesheet, and a once-an-hour sync of the two choices that change the whole site ---------
 (function loadCosmeticsCss() {
   if (document.getElementById("cx-css")) return;
-  const l = document.createElement("link"); l.id = "cx-css"; l.rel = "stylesheet"; l.href = ROOT + "css/cosmetics.css";
-  document.head.appendChild(l);
+  for (const [id, file] of [["cx-css", "cosmetics.css"], ["cx-css-more", "cosmetics-more.css"]]) {
+    const l = document.createElement("link"); l.id = id; l.rel = "stylesheet"; l.href = ROOT + "css/" + file;
+    document.head.appendChild(l);
+  }
 })();
 async function syncCosmetics(force) {
   try {
     const last = Number(localStorage.getItem("mwd_cx_at") || 0);
     if (!force && Date.now() - last < 3600 * 1000) return;
     const c = await Api.get("/api/cosmetics/mine");
-    localStorage.setItem("mwd_cx", JSON.stringify({ theme: c.theme, site_bg: c.site_bg })); localStorage.setItem("mwd_cx_at", String(Date.now()));
-    Prefs.apply();
+    localStorage.setItem("mwd_cx", JSON.stringify({ theme: c.theme, site_bg: c.site_bg, app_icon: c.app_icon, tabs: c.tabs, hidden: c.hidden })); localStorage.setItem("mwd_cx_at", String(Date.now()));
+    Prefs.apply(); setPwaLinks(); renderTabbar();
   } catch (e) { /* purely cosmetic */ }
 }
-const AVATAR_EMOJI = { "preset-1": "🐱", "preset-2": "🐶", "preset-3": "🦊", "preset-4": "🐼", "preset-5": "🐸", "preset-6": "🐵", "preset-7": "🦁", "preset-8": "🐯", "preset-9": "🐨", "preset-10": "🐰", "preset-11": "🐙", "preset-12": "🦄",
-  fox: "🦊", frog: "🐸", penguin: "🐧", owl: "🦉", cactus: "🌵", ghost: "👻", robot: "🤖", alien: "👽", bull: "🐂", bear: "🐻", shark: "🦈", wizard: "🧙", ninja: "🥷", rocket: "🚀", dragon: "🐉", crown: "👑", phoenix: "🔥" };
-const AVATAR_RARITY = { owl: "common", cactus: "common", ghost: "common", fox: "common", frog: "common", penguin: "common", robot: "rare", alien: "rare", bull: "rare", bear: "rare", shark: "rare", wizard: "epic", ninja: "epic", rocket: "epic", dragon: "epic", crown: "legendary", phoenix: "legendary" };
+/* CX-DATA-START (generated by tools/gen_assets.py) */
+const AVATAR_EMOJI = {"preset-1": "🐱", "preset-2": "🐶", "preset-3": "🦊", "preset-4": "🐼", "preset-5": "🐸", "preset-6": "🐵", "preset-7": "🦁", "preset-8": "🐯", "preset-9": "🐨", "preset-10": "🐰", "preset-11": "🐙", "preset-12": "🦄", "fox": "🦊", "frog": "🐸", "penguin": "🐧", "owl": "🦉", "cactus": "🌵", "ghost": "👻", "robot": "🤖", "alien": "👽", "bull": "🐂", "bear": "🐻", "shark": "🦈", "wizard": "🧙", "ninja": "🥷", "rocket": "🚀", "dragon": "🐉", "crown": "👑", "phoenix": "🔥", "wolf": "🐺", "eagle": "🦅", "octopus": "🐙", "butterfly": "🦋", "turtle": "🐢", "hedgehog": "🦔", "otter": "🦦", "flamingo": "🦩", "parrot": "🦜", "bee": "🐝", "ladybug": "🐞", "trex": "🦖", "tophat": "🎩", "shades": "🕶️", "gem": "💎", "coin": "🪙", "trophy": "🏆", "dice": "🎲", "joker": "🃏", "guitar": "🎸", "headphones": "🎧", "ufo": "🛸", "comet": "☄️", "volcano": "🌋", "wave": "🌊", "snowflake": "❄️", "pizza": "🍕", "donut": "🍩", "clover": "🍀", "charm": "🧿", "planet": "🪐", "genie": "🧞", "vampire": "🧛", "mermaid": "🧜", "unicorn": "🦄", "skull": "💀", "castle": "🏰", "gamepad": "🎮", "moon": "🌙", "sun": "☀️", "lightning": "⚡", "rainbow": "🌈", "diamond-ring": "💍", "galaxy": "🌌", "kraken": "🦑"};
+const AVATAR_RARITY = {"fox": "common", "frog": "common", "penguin": "common", "owl": "common", "cactus": "common", "ghost": "common", "robot": "rare", "alien": "rare", "bull": "rare", "bear": "rare", "shark": "rare", "wizard": "epic", "ninja": "epic", "rocket": "epic", "dragon": "epic", "crown": "legendary", "phoenix": "legendary", "wolf": "common", "eagle": "common", "octopus": "common", "butterfly": "common", "turtle": "common", "hedgehog": "common", "otter": "common", "flamingo": "common", "parrot": "common", "bee": "common", "ladybug": "common", "trex": "rare", "tophat": "rare", "shades": "rare", "gem": "rare", "coin": "rare", "trophy": "epic", "dice": "common", "joker": "rare", "guitar": "rare", "headphones": "common", "ufo": "epic", "comet": "rare", "volcano": "epic", "wave": "common", "snowflake": "common", "pizza": "common", "donut": "common", "clover": "rare", "charm": "rare", "planet": "epic", "genie": "epic", "vampire": "epic", "mermaid": "epic", "unicorn": "epic", "skull": "rare", "castle": "epic", "gamepad": "common", "moon": "common", "sun": "common", "lightning": "rare", "rainbow": "rare", "diamond-ring": "legendary", "galaxy": "legendary", "kraken": "legendary"};
+const THEME_COLORS = {"rose-quartz": ["#fb7185", "#f9a8d4"], "ocean-depth": ["#0ea5e9", "#2563eb"], "sunset-glow": ["#f97316", "#ec4899"], "forest-moss": ["#65a30d", "#0d9488"], "candy": ["#f472b6", "#67e8f9"], "volcano": ["#ef4444", "#f59e0b"], "electric": ["#facc15", "#38bdf8"], "bubblegum": ["#e879f9", "#7dd3fc"], "steel": ["#94a3b8", "#64748b"], "copper": ["#d97706", "#b45309"], "lagoon": ["#2dd4bf", "#38bdf8"], "orchid": ["#c084fc", "#f0abfc"], "citrus": ["#a3e635", "#facc15"], "navy": ["#60a5fa", "#818cf8"], "mocha": ["#d6a96a", "#a8764a"], "frost": ["#e0f2fe", "#7dd3fc"], "toxic": ["#84cc16", "#22d3ee"], "royal": ["#a78bfa", "#fbbf24"], "mono": ["#cbd5e1", "#94a3b8"], "ruby": ["#fb7185", "#f472b6"], "amethyst": ["#c084fc", "#818cf8"], "arctic": ["#7dd3fc", "#a5f3fc"], "mint": ["#6ee7b7", "#5eead4"], "gold-rush": ["#fbbf24", "#fde68a"], "synthwave": ["#f472b6", "#22d3ee"]};
+/* CX-DATA-END */
 function cxAvatar(key, name, size) {
   const e = AVATAR_EMOJI[key]; const r = AVATAR_RARITY[key];
   return `<span class="cx-av ${r ? "r-" + r : ""}" style="--s:${size || 56}px" aria-hidden="true">${e ? e : esc(String(name || "?").trim().charAt(0).toUpperCase())}</span>`;
@@ -439,13 +449,24 @@ window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); Instal
 window.addEventListener("appinstalled", () => { Install.deferred = null; renderInstallBanner(); });
 (function pwaSetup() {
   const add = (tag, attrs) => { const el = document.createElement(tag); for (const k in attrs) el.setAttribute(k, attrs[k]); document.head.appendChild(el); };
-  add("link", { rel: "manifest", href: ROOT + "manifest.webmanifest" });
-  add("link", { rel: "apple-touch-icon", href: ROOT + "icons/apple-touch-icon.png" });
+  add("link", { rel: "manifest", href: ROOT + "manifest.webmanifest", id: "pwa-manifest" });
+  add("link", { rel: "apple-touch-icon", href: ROOT + "icons/apple-touch-icon.png", id: "pwa-touch" });
+  setPwaLinks();
   add("meta", { name: "theme-color", content: "#0a0f1f" });
   add("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
   add("meta", { name: "apple-mobile-web-app-title", content: "Minewdjhu" });
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register(ROOT + "sw.js").catch(() => {});
 })();
+// The home-screen icon is picked when the app is installed, so the page points at the manifest of the icon the player chose in the Shop.
+function setPwaLinks() {
+  let icon = "default"; try { icon = JSON.parse(localStorage.getItem("mwd_cx") || "{}").app_icon || "default"; } catch (e) {}
+  const m = document.getElementById("pwa-manifest"), t = document.getElementById("pwa-touch");
+  if (m) m.href = ROOT + (icon === "default" ? "manifest.webmanifest" : `manifest-${icon}.webmanifest`);
+  if (t) t.href = ROOT + (icon === "default" ? "icons/apple-touch-icon.png" : `icons/app-${icon}-180.png`);
+}
+function applyGameName() {
+  if (Prefs.get().title === "stocks") document.title = document.title.replace(/Minewdjhu(?! Stocks)/g, "Minewdjhu Stocks");
+}
 function renderInstallBanner() {
   const el = document.getElementById("install-banner");
   if (!el) return;
@@ -460,12 +481,54 @@ function renderInstallBanner() {
 }
 
 // --- Bottom tab bar (phones). Switched on automatically from the home screen, or by the player in Account. ----------------
+const TAB_DEFS = { home: ["index.html", "🏠", "Home"], markets: ["markets.html", "📈", "Markets"], casino: ["casino.html", "🎰", "Casino"], friends: ["friends.html", "👥", "Friends"],
+  me: ["profile.html", "🙂", "Me"], bank: ["bank.html", "🏦", "Bank"], arcade: ["arcade.html", "🕹️", "Arcade"], predictions: ["predictions.html", "🔮", "Predict"], shop: ["shop.html", "🛍️", "Shop"],
+  customise: ["customise.html", "🎨", "Customise"], events: ["events.html", "🎉", "Events"], news: ["news.html", "📰", "News"], players: ["players.html", "🧑‍🤝‍🧑", "Players"],
+  groups: ["groups.html", "🤝", "Groups"], quests: ["quests.html", "🎯", "Quests"], leaderboard: ["leaderboard.html", "🏆", "Ranks"], wallet: ["wallet.html", "👛", "Wallet"],
+  notifications: ["notifications.html", "🔔", "Alerts"] };
+const DEFAULT_TABS = ["home", "markets", "casino", "friends", "me"];
+function myTabs() {
+  let t = null; try { t = JSON.parse(localStorage.getItem("mwd_cx") || "{}").tabs; } catch (e) {}
+  return Array.isArray(t) && t.length === 5 && t.every(k => TAB_DEFS[k]) ? t : DEFAULT_TABS;
+}
+// --- Bottom tab bar (phones). Five shortcuts the player picks in Account; switched on automatically from the home screen, or by the player. ---
 function renderTabbar() {
-  if (document.getElementById("tabbar") || !Auth.isLoggedIn()) return;
+  const old = document.getElementById("tabbar"); if (old) old.remove();
+  if (!Auth.isLoggedIn()) return;
   const here = window.location.pathname.split("/").pop() || "index.html";
-  const tabs = [["index.html", "🏠", "Home"], ["markets.html", "📈", "Markets"], ["casino.html", "🎰", "Casino"],
-    Auth.isAdmin() ? ["admin/dashboard.html", "🛠️", "Control"] : ["friends.html", "👥", "Friends"], ["profile.html", "🙂", "Me"]];
+  const tabs = myTabs().map(k => k === "friends" && Auth.isAdmin() ? ["admin/dashboard.html", "🛠️", "Control"] : TAB_DEFS[k]);
   const bar = document.createElement("nav"); bar.id = "tabbar"; bar.setAttribute("aria-label", "Main");
   bar.innerHTML = tabs.map(([href, ico, label]) => `<a href="${ROOT}${href}" class="${here === href ? "current" : ""}"><span class="ico">${ico}</span><span>${label}</span></a>`).join("");
   document.body.appendChild(bar);
 }
+
+
+// =====================================================================================================================
+// Tips: the intro paragraphs under page titles. New players read them; once dismissed they fold into a small (i) that brings them back.
+// Account > "Page descriptions": show until dismissed (default), always show, or keep them hidden behind the (i).
+// =====================================================================================================================
+const Tips = {
+  KEY: "mwd_tips_done",
+  done() { try { return JSON.parse(localStorage.getItem(this.KEY) || "[]"); } catch (e) { return []; } },
+  mark(id) { const d = this.done(); if (!d.includes(id)) { d.push(id); try { localStorage.setItem(this.KEY, JSON.stringify(d.slice(-200))); } catch (e) {} } },
+  reset() { try { localStorage.removeItem(this.KEY); } catch (e) {} },
+  apply() {
+    const mode = Prefs.get().tips, page = (window.location.pathname.split("/").pop() || "index").replace(".html", "");
+    const els = [...document.querySelectorAll("main .lede, .tip")].filter(e => !e.dataset.tipReady);
+    els.forEach((el, i) => {
+      el.dataset.tipReady = "1";
+      const id = el.dataset.tipId || `${page}:${i}`;
+      if (mode === "always") return;
+      const collapsed = mode === "hidden" || this.done().includes(id);
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "tip-btn"; btn.title = "About this page"; btn.setAttribute("aria-label", "Show the description"); btn.textContent = "ⓘ";
+      el.parentNode.insertBefore(btn, el);
+      const close = document.createElement("button"); close.type = "button"; close.className = "tip-x"; close.textContent = "Got it";
+      const fold = (v) => { el.classList.toggle("tip-collapsed", v); btn.classList.toggle("tip-shown", !v && (mode === "hidden" || this.done().includes(id))); };
+      close.onclick = () => { this.mark(id); fold(true); btn.classList.remove("tip-shown"); };
+      btn.onclick = () => { const open = el.classList.contains("tip-collapsed"); el.classList.toggle("tip-collapsed", !open); btn.classList.toggle("tip-shown", open); };
+      el.appendChild(close);
+      if (collapsed) el.classList.add("tip-collapsed"); else btn.classList.add("tip-shown");
+    });
+  },
+};
+document.addEventListener("DOMContentLoaded", () => { setTimeout(() => { Tips.apply(); applyGameName(); }, 0); });

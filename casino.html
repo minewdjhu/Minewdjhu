@@ -13,7 +13,7 @@
   <p class="lede">Blackjack, scratch cards, slots and roulette, played with your <strong>wallet balance only</strong>. It's all MWD, it's all for fun, and every round is logged. Your bank and your shares are never touched.</p>
   <div id="status" class="grid cols-3"></div>
   <div id="error" class="alert error hidden"></div>
-  <div class="tabs" id="tabs"></div>
+  <div class="casino-split"><div class="tabs" id="tabs"></div><div class="rooms-band" id="rooms-band"></div></div>
 
   <section id="tab-blackjack">
     <div class="card"><h3 style="margin-top:0;">Blackjack</h3>
@@ -34,14 +34,16 @@
 
   <section id="tab-rooms" class="hidden">
     <div class="card"><h3 style="margin-top:0;">🃏 Casino rooms</h3>
-      <p class="small-text">Play head to head against another player. Open a room, share the code, and you're both in. Both bets are held up front and the winner takes the pot minus a small rake. If a player disappears for about a minute they forfeit, and the room closes once everyone has left. Nothing here depends on reaction time, so lag can't decide a game.</p>
+      <p class="small-text tip" data-tip-id="casino-rooms">Play head to head against another player. Open a room, share the code, and you're both in. Both bets are held up front and the winner takes the pot minus a small rake. If a player disappears for about a minute they forfeit, and the room closes once everyone has left. Nothing here depends on reaction time, so lag can't decide a game.</p>
       <div id="rm-error" class="alert error hidden"></div>
       <div id="rm-resume" class="hidden"></div>
       <div class="split">
         <div><strong>Open a room</strong>
           <div class="stacked" style="margin-top:.5rem"><label>Game<select id="rm-game"></select></label><div class="mini" id="rm-blurb"></div>
           <label>Bet each (MWD)<input type="number" id="rm-bet" min="1" step="1" value="20"></label>
-          <label class="mini" style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="rm-public"> Public room: listed below, and a few people can spectate (they never see anyone's hidden cards or dice)</label>
+          <div><div class="mini" style="margin-bottom:.3rem">Who can come in?</div>
+            <div class="seg" id="rm-vis"><button type="button" data-v="private" class="on">🔒 Private</button><button type="button" data-v="code">🔑 Join by code</button><button type="button" data-v="public">🌐 Public</button></div>
+            <div class="vis-note" id="rm-vis-note"></div></div>
           <button class="btn" onclick="rmCreate()">Open room</button></div></div>
         <div><strong>Join with a code</strong>
           <div class="trade-form" style="margin-top:.5rem"><input id="rm-code" maxlength="5" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.2em;font-family:var(--font-mono)"><button class="btn secondary" onclick="rmJoin()">Join</button></div>
@@ -123,7 +125,8 @@ const say = (id, html) => document.getElementById(id).innerHTML = html;
 const net = n => `<span class="${n >= 0 ? "pct-up" : "pct-down"}">${n >= 0 ? "+" : ""}${money(n)} MWD</span>`;
 
 function drawTabs() {
-  document.getElementById("tabs").innerHTML = TABS.map(([k, l]) => {
+  document.getElementById("rooms-band").innerHTML = `<span class="cap">Head to head</span><button class="${tab === "rooms" ? "active" : ""}" onclick="setTab('rooms')">🃏 Rooms &middot; 2 players</button>`;
+  document.getElementById("tabs").innerHTML = TABS.filter(([k]) => k !== "rooms").map(([k, l]) => {
     const off = state && k !== "odds" && k !== "rooms" && !(state.config.games[k] && state.config.enabled);
     return `<button class="${k === tab ? "active" : ""}" onclick="setTab('${k}')">${l}${off ? " (closed)" : ""}</button>`;
   }).join("");
@@ -309,12 +312,17 @@ drawTabs(); refresh();
 setInterval(() => { if (document.visibilityState === "visible" && !document.activeElement.matches("input")) refresh(); }, 30000);
 
 // ---------------- Casino rooms ----------------
-let RM_GAMES = [];
+let RM_GAMES = [], RM_VIS = "private";
+const VIS_NOTES = { private: "Just the two players. Nobody else can come in or watch, even with the code.", code: "Spectators can watch if you give them the room code. It isn't listed anywhere. Spectators get a live chat.", public: "Listed in the directory below so anyone can watch. Spectators get a live chat." };
+function bindVis() {
+  const note = document.getElementById("rm-vis-note"); note.textContent = VIS_NOTES[RM_VIS];
+  document.querySelectorAll("#rm-vis button").forEach(b => b.onclick = () => { RM_VIS = b.dataset.v; document.querySelectorAll("#rm-vis button").forEach(x => x.classList.toggle("on", x === b)); note.textContent = VIS_NOTES[RM_VIS]; });
+}
 async function loadRooms() {
   const er = document.getElementById("rm-error"); clearError(er);
   try {
     const [g, pub, mine] = await Promise.all([Api.get("/api/rooms/games"), Api.get("/api/rooms/public"), Api.get("/api/rooms/mine")]);
-    RM_GAMES = g.games; const sel = document.getElementById("rm-game");
+    bindVis(); RM_GAMES = g.games; const sel = document.getElementById("rm-game");
     if (!sel.options.length) { sel.innerHTML = g.games.map(x => `<option value="${x.key}">${x.emoji} ${esc(x.label)}</option>`).join(""); sel.onchange = () => { document.getElementById("rm-blurb").textContent = (RM_GAMES.find(x => x.key === sel.value) || {}).blurb || ""; }; sel.onchange(); }
     document.getElementById("rm-bet").min = g.min_bet; document.getElementById("rm-bet").max = g.max_bet;
     document.getElementById("rm-resume").classList.toggle("hidden", !mine.code);
@@ -326,7 +334,7 @@ async function loadRooms() {
 }
 async function rmCreate() {
   const er = document.getElementById("rm-error"); clearError(er);
-  try { const r = await Api.post("/api/rooms/create", { game: document.getElementById("rm-game").value, public: document.getElementById("rm-public").checked, bet: Number(document.getElementById("rm-bet").value) }); location.href = "room.html?code=" + r.code; }
+  try { const r = await Api.post("/api/rooms/create", { game: document.getElementById("rm-game").value, visibility: RM_VIS, bet: Number(document.getElementById("rm-bet").value) }); location.href = "room.html?code=" + r.code; }
   catch (e) { showError(er, e); }
 }
 async function rmJoin() {

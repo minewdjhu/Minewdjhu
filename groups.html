@@ -10,7 +10,7 @@
 <div id="nav"></div>
 <main class="page">
   <h1>🤝 Trader groups</h1>
-  <p class="lede">Team up with a few players around one shared pool of MWD. Anyone trusted in the group can invest the pool in official coins and the MWD Index, and everyone shares the results in proportion to what they put in.</p>
+  <p class="lede" data-tip-id="groups-intro">Team up with a few players around one shared pool of MWD. Anyone trusted in the group can invest the pool in official coins and the MWD Index, and everyone shares the results in proportion to what they put in.</p>
   <div id="error" class="alert error hidden"></div><div id="success" class="alert success hidden"></div>
   <div id="content">Loading…</div>
 </main>
@@ -108,9 +108,12 @@ async function loadGroup() {
       ${d.members.map(m => `<div class="row-between" style="margin-top:.5rem"><span>${esc(m.name)}${m.owner ? " 👑" : ""}${m.can_trade ? "" : ` <span class="mini" title="New members wait before trading the pool">⏳</span>`}<div class="mini">${m.share_pct}% of the pool${m.value !== null ? ` &middot; ${money(m.value)} MWD` : ""}</div></span>
         ${d.is_owner && !m.owner ? `<button class="btn small secondary" onclick="kick('${esc(m.username)}')">Remove</button>` : ""}</div>`).join("")}
       ${d.is_owner ? `<hr style="border-color:var(--border)"><div class="mini">Invite a friend</div><div class="chip-row"><select id="inv-who">${FRIENDS.map(f => `<option value="${esc(f.username)}">${esc(f.name)}</option>`).join("")}</select><button class="btn small" onclick="invite()">Invite</button></div>
-        <label class="mini" style="display:flex;gap:.4rem;margin-top:.6rem"><input type="checkbox" id="open-chk" ${g.open ? "checked" : ""} onchange="setOpen(this.checked)"> Let other players ask to join</label>` : ""}
+        <label class="switch-row" style="margin-top:.5rem"><span>Let other players ask to join</span><input type="checkbox" id="open-chk" ${g.open ? "checked" : ""} onchange="setOpen(this.checked)"></label>` : ""}
     </div>
     ${d.requests && d.requests.length ? `<div class="card" style="margin-top:1rem;border-color:var(--amber)"><strong>🙋 Join requests</strong>${d.requests.map(r => `<div class="row-between" style="margin-top:.5rem"><span><a href="profile.html?username=${encodeURIComponent(r.username)}">${esc(r.name)}</a></span><span class="chip-row"><button class="btn small" onclick="answerReq(${r.id}, true)">Accept</button><button class="btn small secondary" onclick="answerReq(${r.id}, false)">Deny</button></span></div>`).join("")}</div>` : ""}
+    <div class="card" style="margin-top:1rem"><strong>💬 Group feed</strong> <span class="mini">members only &middot; the latest 40 messages</span>
+      <div class="feed" id="feed" style="margin-top:.5rem">Loading…</div>
+      <form class="feed-form" id="feed-form"><input id="feed-text" maxlength="200" placeholder="Say something to the group…" autocomplete="off"><button class="btn small" type="submit">Send</button></form><div class="mini hidden" id="feed-err"></div></div>
     <div class="card" style="margin-top:1rem"><strong>Leave this group</strong><p class="mini" style="margin:.3rem 0">You can leave any time. The pool sells your share of each coin at market price and pays out your share of the cash, minus a ${d.exit_fee_pct}% exit fee that stays with the group.</p>
       <button class="btn small danger" onclick="leave()">Leave and take my share</button></div>
     <details class="card" style="margin-top:1rem"><summary><strong>How is this fair?</strong></summary><ul class="mini" style="margin:.5rem 0 0 1rem">
@@ -120,6 +123,31 @@ async function loadGroup() {
       <li>Creator coins, bot coins and sandbox coins are blocked, so nobody can make the pool buy their own coin.</li></ul></details>
    </div>
   </div>`;
+  bindFeed();
+}
+let feedTimer = null, feedLast = "";
+async function loadFeed() {
+  const box = document.getElementById("feed"); if (!box) return;
+  try {
+    const f = await Api.get(`/api/groups/${GID}/feed`);
+    if (!f.enabled) { box.innerHTML = `<div class="mini">The group feed is switched off right now.</div>`; return; }
+    const sig = f.messages.map(m => m.id).join(",");
+    if (sig !== feedLast) {
+      feedLast = sig; const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+      box.innerHTML = f.messages.length ? f.messages.map(m => `<div class="msg ${m.me ? "me" : ""}"><span class="by">${m.me ? "You" : esc(m.who)} &middot; ${ago(m.ts)}</span>${esc(m.text)}</div>`).join("") : `<div class="mini">No messages yet. Say hello!</div>`;
+      if (atEnd || feedLast === sig) box.scrollTop = box.scrollHeight;
+    }
+  } catch (e) { /* the feed is optional */ }
+  clearTimeout(feedTimer); feedTimer = setTimeout(() => { if (!document.hidden) loadFeed(); else feedTimer = setTimeout(loadFeed, 15000); }, 8000);
+}
+function bindFeed() {
+  const f = document.getElementById("feed-form"); if (!f) return; feedLast = "";
+  f.onsubmit = async ev => {
+    ev.preventDefault(); const inp = document.getElementById("feed-text"), err = document.getElementById("feed-err"); err.classList.add("hidden");
+    const text = inp.value.trim(); if (!text) return;
+    try { await Api.post(`/api/groups/${GID}/feed`, { text }); inp.value = ""; await loadFeed(); } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
+  };
+  loadFeed();
 }
 function depQuick(f) { $("dep").value = Math.floor(WALLET * f * 100) / 100; }
 function deposit() { const a = Number($("dep").value); run(() => Api.post(`/api/groups/${GID}/deposit`, { amount: a }), r => `Added ${money(r.deposited)} MWD to the pool.`); }

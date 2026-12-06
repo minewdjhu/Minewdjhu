@@ -89,6 +89,7 @@ async function render() {
           <h1 style="margin:0">${cxName(p.display_name || p.username, X.name_fx)} ${p.is_admin ? '<span class="badge-pill admin-link" style="border-color:var(--warn); color:var(--warn);">staff</span>' : ''} ${p.is_risky_creator ? '<span class="badge-pill warn-risky">⚠ risky creator</span>' : ''}</h1>
           ${p.title ? `<div class="subtitle" style="margin:.1rem 0">"${esc(p.title)}"</div>` : ""}
           ${X.bio ? `<div style="margin-top:.3rem">${esc(X.bio)}</div>` : (isOwn && !p.bot ? `<div class="mini"><a href="account.html">Add a bio</a> so people know who you are.</div>` : "")}
+          ${X.partner ? `<div style="margin-top:.4rem"><a class="partner-chip" href="profile.html?username=${encodeURIComponent(X.partner.username)}" title="Shares a joint bank account">💞 Partner with: <strong>${esc(X.partner.name)}</strong></a></div>` : ""}
           ${X.groups && X.groups.length ? `<div class="pill-row" style="margin-top:.4rem">${X.groups.map(g => `<a class="badge-pill" href="groups.html?id=${g.id}">${g.emoji} ${esc(g.name)}</a>`).join("")}</div>` : ""}
           ${X.versus && (X.versus.wins + X.versus.losses + X.versus.ties) ? `<div class="mini" style="margin-top:.4rem">⚔️ You're <strong>${X.versus.wins}–${X.versus.losses}</strong> against ${esc(p.display_name || p.username)}</div>` : ""}
         </div>
@@ -135,7 +136,7 @@ async function render() {
       `).join("") || `<tr><td colspan="6">No holdings yet.</td></tr>`}
       </tbody></table>
     ${p.credit && p.credit.loans_taken ? `<p class="small-text" style="margin-top:1rem;">💳 Credit record: ${p.credit.loans_taken} loan(s), ${p.credit.paid_on_time} paid on time, ${p.credit.paid_late} late${p.credit.overdue_now ? `, <span class="pct-down">${p.credit.overdue_now} overdue now</span>` : ""}.</p>` : ""}
-    ${X.casino && X.casino.length ? `<details class="why" style="margin-top:1.2rem;"><summary>🎰 Recent casino activity (last ${X.casino.length})</summary>
+    ${X.casino && X.casino.length ? `<details class="why" style="margin-top:1.2rem;"><summary>🎰 Recent casino activity: latest losses and wins</summary>
       <table class="tight" style="margin-top:.6rem"><thead><tr><th>When</th><th>Game</th><th>Bet</th><th>Paid out</th><th>Result</th></tr></thead><tbody>${X.casino.map(c => `<tr><td>${new Date(c.ts + "Z").toLocaleString()}</td><td>${esc(c.game)}</td><td class="price">${money(c.bet)}</td><td class="price">${money(c.payout)}</td>
         <td class="${c.payout - c.bet >= 0 ? "pct-up" : "pct-down"}">${c.payout - c.bet >= 0 ? "+" : ""}${money(c.payout - c.bet)}</td></tr>`).join("")}</tbody></table></details>` : ""}
     <details class="why" id="history" style="margin-top:1.2rem;">

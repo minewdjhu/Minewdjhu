@@ -20,7 +20,7 @@ const SECTIONS = [
   ["⚔️ Friend duels", ["duels_enabled", "duel_min_stake", "duel_max_stake", "duel_cut_pct", "duel_min_trades", "duel_hours", "duel_max_open"]],
   ["🃏 Casino rooms", ["rooms_enabled", "room_min_bet", "room_max_bet", "room_rake_pct", "room_forfeit_seconds", "room_max_spectators", "room_daily_loss_cap"]],
   ["🛡️ Creator coin fair play", ["creator_guards_enabled", "creator_flip_fee_pct", "creator_flip_hours", "creator_trades_per_hour", "creator_holder_cap_pct", "creator_buy_impact_pct", "creator_max_blocks"]],
-  ["🎁 Extras", ["gifts_enabled", "gifts_per_day", "cosmetics_enabled", "bank_upgrades_enabled", "bank_upgrade_cost_mult", "checklist_enabled", "checklist_reward", "challenge_enabled", "challenge_min_others"]],
+  ["🎁 Extras", ["gifts_enabled", "gifts_per_day", "cosmetics_enabled", "badge_reward", "group_chat_enabled", "joint_bank_enabled", "joint_bank_capacity", "bank_upgrades_enabled", "bank_upgrade_cost_mult", "checklist_enabled", "checklist_reward", "challenge_enabled", "challenge_min_others"]],
 ];
 let CFG = null;
 async function render() {
@@ -41,7 +41,7 @@ async function render() {
     <h2>👥 Trader groups</h2><div id="groups">Loading…</div>
     <h2>🕵️ Possible alt accounts</h2><div id="alts">Loading…</div>
     <h2>🩺 Server health <span class="badge-pill">private</span></h2>
-    <div class="card" id="health"><p class="subtitle" style="margin-top:0">Database size, free disk space, requests per minute and the slowest pages. It needs the same confirmation code as deleting a player (find it at the bottom of the Players page).</p>
+    <div class="card" id="health"><p class="subtitle" style="margin-top:0">Database size, free disk space, requests per minute and the slowest pages. It needs the confirmation code.</p>
       <div class="trade-form"><input type="password" id="hc" placeholder="Confirmation code" autocomplete="off"><button class="btn" onclick="openHealth()">Unlock</button></div><div id="health-body"></div></div>`;
   loadGroups(); loadAlts();
 }
@@ -55,10 +55,11 @@ async function loadGroups() {
   try {
     const g = await Api.get("/api/admin/community/groups");
     $("groups").innerHTML = g.length ? `<table class="tight"><thead><tr><th>Group</th><th>Creator</th><th>Members</th><th>Pool</th><th>Trades</th><th></th></tr></thead><tbody>${g.map(x => `<tr><td>${x.emoji} ${esc(x.name)} <span class="mini">#${x.id}</span></td><td>${esc(x.owner)}</td><td>${x.members}</td><td>${money(x.value)}</td><td>${x.trades}</td>
-      <td><div class="chip-row"><button class="btn small secondary" onclick="clearName(${x.id})">Clear name</button><button class="btn small danger" onclick="dissolve(${x.id})">Dissolve</button></div></td></tr>`).join("")}</tbody></table>` : `<div class="card mini">No groups yet.</div>`;
+      <td><div class="chip-row"><button class="btn small secondary" onclick="clearName(${x.id})">Clear name</button><button class="btn small secondary" onclick="clearChat(${x.id})">Clear chat</button><button class="btn small danger" onclick="dissolve(${x.id})">Dissolve</button></div></td></tr>`).join("")}</tbody></table>` : `<div class="card mini">No groups yet.</div>`;
   } catch (e) { $("groups").innerHTML = esc(e.message); }
 }
 async function clearName(id) { if (!confirm("Replace this group's name with a neutral one?")) return; try { await Api.post(`/api/admin/community/groups/${id}/clear-name`); loadGroups(); } catch (e) { alert(e.message); } }
+async function clearChat(id) { if (!confirm("Delete every message in this group's feed?")) return; try { await Api.post(`/api/admin/community/groups/${id}/clear-chat`); loadGroups(); } catch (e) { alert(e.message); } }
 async function dissolve(id) { if (!confirm("Dissolve this group? Every member is paid their full share and the group is deleted.")) return; try { await Api.post(`/api/admin/community/groups/${id}/dissolve`); loadGroups(); } catch (e) { alert(e.message); } }
 async function loadAlts() {
   try {

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customise | Minewdjhu</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page">
+  <h1>🎨 Customise</h1>
+  <p class="lede">Try anything on before you buy it. Tap an item to preview it on your profile card, then equip it, or buy it if it's new. The Shop still has the same items, this page is just the easy way to get at them.</p>
+  <div id="error" class="alert error hidden"></div><div id="success" class="alert success hidden"></div>
+  <div class="cz" id="cz">Loading…</div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+Auth.requireLogin();
+const $ = id => document.getElementById(id);
+const KINDS = { avatar: "Avatar", border: "Frame", background: "Card background", name_fx: "Name effect", theme: "Colour theme", site_bg: "Site background", app_icon: "App icon" };
+const RANK = { common: 1, rare: 2, epic: 3, legendary: 4 };
+let CAT = null, ME = null, WALLET = 0, KIND = "avatar", SEL = null, PV = {}, HID = [], SHOW_HIDDEN = false, SHOWN = 24, Q = "", RARITY = "", SORT = "default", OWNED_ONLY = false;
+const nice = v => v === "default" ? "Default" : v.replace(/^preset-/, "Preset ").replace(/-/g, " ").replace(/^./, c => c.toUpperCase());
+const item = (kind, value) => CAT.items.find(i => i.key === kind + ":" + value);
+const label = (kind, value) => { const i = item(kind, value); return i ? i.label : nice(value); };
+const isFree = (kind, value) => CAT.free[kind].includes(value);
+const owned = (kind, value) => isFree(kind, value) || (item(kind, value) && item(kind, value).owned);
+function hiddenFlag(kind, value) {
+  if (value === "default" || !isFree(kind, value) || CAT.equipped[kind] === value) return false;
+  return HID.includes("*") || HID.includes(kind + ":*") || HID.includes(kind + ":" + value);
+}
+function ok(m) { const e = $("success"); e.textContent = m; e.classList.remove("hidden"); clearTimeout(ok.t); ok.t = setTimeout(() => e.classList.add("hidden"), 7000); }
+function bad(e) { showError($("error"), e); }
+
+function mini(kind, value) {
+  const i = item(kind, value);
+  if (kind === "avatar") return `<div class="cz-mini">${cxAvatar(value, "?", 38)}</div>`;
+  if (kind === "border") return `<div class="cz-mini ${cxCard(value, "default")}" style="border-radius:9px">Aa</div>`;
+  if (kind === "background") return `<div class="cz-mini ${cxCard("default", value)}" style="color:#fff;text-shadow:0 1px 4px #0008">Aa</div>`;
+  if (kind === "name_fx") return `<div class="cz-mini" style="font-size:1.05rem">${cxName("Name", value)}</div>`;
+  if (kind === "theme") { const c = THEME_COLORS[value] || (value === "default" ? ["#34d399", "#38bdf8"] : ({ midnight: ["#818cf8", "#60a5fa"], sunrise: ["#fb923c", "#f472b6"], forest: ["#4ade80", "#2dd4bf"], neon: ["#22d3ee", "#e879f9"] }[value] || ["#34d399", "#38bdf8"])); return `<div class="cz-mini" style="background:linear-gradient(135deg,${c[0]},${c[1]});color:#04121d">Aa</div>`; }
+  if (kind === "site_bg") return `<div class="sbg-prev" ${value !== "default" ? `data-sbg="${esc(value)}"` : ""} style="height:44px"></div>`;
+  return `<div class="cz-mini"><img src="${value === "default" ? "icons/icon-192.png" : `icons/app-${esc(value)}-192.png`}" alt="" style="height:44px;border-radius:10px"></div>`;
+}
+
+function renderStage() {
+  const name = ME.display_name || ME.username;
+  const theme = PV.theme !== "default" ? (THEME_COLORS[PV.theme] || ({ midnight: ["#818cf8", "#60a5fa"], sunrise: ["#fb923c", "#f472b6"], forest: ["#4ade80", "#2dd4bf"], neon: ["#22d3ee", "#e879f9"] }[PV.theme])) : null;
+  const sel = SEL, owns = sel ? owned(KIND, sel) : true, eq = sel && CAT.equipped[KIND] === sel, it = sel ? item(KIND, sel) : null;
+  const changed = Object.keys(PV).filter(k => PV[k] !== CAT.equipped[k]);
+  const unowned = changed.filter(k => !owned(k, PV[k]));
+  let primary;
+  if (!sel) primary = `<button class="btn" disabled>Pick something to try</button>`;
+  else if (eq) primary = `<button class="btn secondary" disabled>✓ Equipped</button>`;
+  else if (owns) primary = `<button class="btn" onclick="equipOne()">Equip ${esc(label(KIND, sel))}</button>`;
+  else primary = `<button class="btn" onclick="buySel()" ${it.price > WALLET ? "disabled title='Not enough MWD'" : ""}>Buy for ${money(it.price)} MWD</button>`;
+  $("stage").innerHTML = `
+    <div class="card" ${theme ? `style="--emerald:${theme[0]};--sky:${theme[1]}"` : ""}>
+      <div class="cz-preview ${cxCard(PV.border, PV.background)}" style="${PV.background !== "default" ? "color:#fff" : ""}">
+        <div class="who">${cxAvatar(PV.avatar, name, 64)}<div><h3>${cxName(name, PV.name_fx)}</h3><div class="mini" style="color:inherit;opacity:.8">${ME.title ? `"${esc(ME.title)}"` : "Your profile card"}</div></div></div>
+      </div>
+      <div class="cz-site" ${PV.site_bg !== "default" ? `data-sbg="${esc(PV.site_bg)}"` : ""} style="margin-top:.7rem" title="Site background"></div>
+      <div class="row-between" style="margin-top:.7rem"><span class="mini">${PV.app_icon === "default" ? "Default icon" : esc(label("app_icon", PV.app_icon))}</span>
+        <img src="${PV.app_icon === "default" ? "icons/icon-192.png" : `icons/app-${esc(PV.app_icon)}-192.png`}" alt="" style="height:38px;border-radius:9px"></div>
+      ${theme ? `<div class="pill-row" style="margin-top:.5rem"><span class="btn small">Button</span><span class="mini" style="color:var(--emerald)">accent colours</span></div>` : ""}
+    </div>
+    <div class="cz-actions">${primary}</div>
+    <div class="cz-actions"><button class="btn secondary" onclick="equipAll()" ${changed.length === 0 || changed.length === unowned.length ? "disabled" : ""}>Equip the whole preview${changed.length ? ` (${changed.length - unowned.length})` : ""}</button>
+      <button class="btn secondary" onclick="resetPreview()" ${changed.length ? "" : "disabled"}>Reset preview</button></div>
+    ${unowned.length ? `<div class="mini">In the preview but not owned yet: ${unowned.map(k => esc(label(k, PV[k]))).join(", ")}.</div>` : ""}
+    <div class="mini">Wallet: <strong>${money(WALLET)} MWD</strong>${KIND === "app_icon" ? ` &middot; an icon is chosen when the app is installed. After equipping, use <a href="account.html">Account &rarr; Recover app</a> to put it on your phone.` : ""}</div>`;
+}
+
+function renderList() {
+  let list = [];
+  for (const v of CAT.free[KIND]) list.push({ value: v, label: nice(v), free: true, price: 0, rarity: "free", owned: true });
+  for (const i of CAT.items.filter(x => x.kind === KIND)) list.push({ value: i.value, label: i.label, free: false, price: i.price, rarity: i.rarity, owned: i.owned });
+  const q = Q.trim().toLowerCase();
+  let hiddenCount = 0;
+  list = list.filter(x => {
+    if (q && !x.label.toLowerCase().includes(q)) return false;
+    if (RARITY && x.rarity !== RARITY) return false;
+    if (OWNED_ONLY && !x.owned) return false;
+    if (x.free && hiddenFlag(KIND, x.value)) { hiddenCount++; return SHOW_HIDDEN; }
+    return true;
+  });
+  const sorts = { default: (a, b) => (b.free - a.free) || a.price - b.price, price_lo: (a, b) => a.price - b.price, price_hi: (a, b) => b.price - a.price,
+    name: (a, b) => a.label.localeCompare(b.label), rarity: (a, b) => (RANK[b.rarity] || 0) - (RANK[a.rarity] || 0) || a.price - b.price };
+  list.sort(sorts[SORT]);
+  const freeCount = CAT.free[KIND].length - 1, kindHidden = HID.includes("*") || HID.includes(KIND + ":*");
+  $("list").innerHTML = `
+    <div class="cz-tabs">${Object.keys(KINDS).map(k => `<button class="btn small ${k === KIND ? "" : "secondary"}" onclick="setKind('${k}')">${KINDS[k]}</button>`).join("")}</div>
+    <div class="chip-row" style="margin-bottom:.6rem">
+      <input id="q" type="search" placeholder="🔍 Search" value="${esc(Q)}" style="flex:1;min-width:8rem">
+      <select id="rar"><option value="">Any rarity</option>${["free", "common", "rare", "epic", "legendary"].map(r => `<option value="${r}" ${RARITY === r ? "selected" : ""}>${r[0].toUpperCase() + r.slice(1)}</option>`).join("")}</select>
+      <select id="sort"><option value="default">Free first</option><option value="price_lo">Price: low to high</option><option value="price_hi">Price: high to low</option><option value="rarity">Rarest first</option><option value="name">Name A to Z</option></select>
+      <label class="chip-toggle ${OWNED_ONLY ? "on" : ""}"><input type="checkbox" id="own" ${OWNED_ONLY ? "checked" : ""}> Owned only</label>
+    </div>
+    ${freeCount > 0 ? `<details class="card" style="margin-bottom:.8rem;padding:.5rem .9rem"><summary class="mini" style="cursor:pointer">🧹 Too cluttered? Tuck the free presets away${hiddenCount ? ` <span class="badge-pill">${hiddenCount} hidden here</span>` : ""}</summary>
+      <div style="margin-top:.6rem;display:grid;gap:.5rem">
+        <label class="switch-row"><span>Hide the free ${KINDS[KIND].toLowerCase()} presets</span><input type="checkbox" id="hide-kind" ${kindHidden ? "checked" : ""}></label>
+        <label class="switch-row"><span>Hide every free preset on every tab</span><input type="checkbox" id="hide-all" ${HID.includes("*") ? "checked" : ""}></label>
+        <label class="switch-row"><span>Show the hidden ones here anyway</span><input type="checkbox" id="show-hid" ${SHOW_HIDDEN ? "checked" : ""}></label>
+        <div class="mini">Nothing is removed from your account, and whatever you're wearing always stays visible. Tap the small ✕ on a free tile to hide just that one.</div></div></details>` : ""}
+    <div class="cz-tiles">${list.slice(0, SHOWN).map(x => `<button class="cz-tile ${SEL === x.value ? "sel" : ""}" data-v="${esc(x.value)}">
+        ${x.free && x.value !== "default" && CAT.equipped[KIND] !== x.value ? `<span class="hide-x" data-hide="${esc(x.value)}" title="${hiddenFlag(KIND, x.value) ? "Show this one again" : "Hide this one"}">${hiddenFlag(KIND, x.value) ? "↺" : "✕"}</span>` : ""}
+        ${CAT.equipped[KIND] === x.value ? `<span class="own" title="Equipped">✅</span>` : x.owned && !x.free ? `<span class="own" title="You own this">✔</span>` : ""}
+        ${mini(KIND, x.value)}<span class="nm">${esc(x.label)}</span>
+        <span class="pr">${x.free ? "Free" : x.owned ? "Owned" : money(x.price) + " MWD"}${x.free ? "" : ` &middot; <span class="rar-${x.rarity}">${x.rarity}</span>`}</span></button>`).join("") || `<div class="mini">Nothing matches.</div>`}</div>
+    ${list.length > SHOWN ? `<div style="text-align:center;margin-top:1rem"><button class="btn secondary" onclick="SHOWN+=24;renderList()">Show more (${list.length - SHOWN})</button></div>` : ""}`;
+  $("q").oninput = e => { Q = e.target.value; SHOWN = 24; renderListKeepFocus(); };
+  $("rar").onchange = e => { RARITY = e.target.value; SHOWN = 24; renderList(); };
+  $("sort").value = SORT; $("sort").onchange = e => { SORT = e.target.value; renderList(); };
+  $("own").onchange = e => { OWNED_ONLY = e.target.checked; SHOWN = 24; renderList(); };
+  if ($("hide-kind")) $("hide-kind").onchange = e => toggleKindHide(e.target.checked);
+  if ($("hide-all")) $("hide-all").onchange = e => setHidden(e.target.checked ? ["*"] : []);
+  if ($("show-hid")) $("show-hid").onchange = e => { SHOW_HIDDEN = e.target.checked; renderList(); };
+  document.querySelectorAll(".cz-tile").forEach(t => t.onclick = ev => {
+    const hx = ev.target.closest("[data-hide]");
+    if (hx) { ev.stopPropagation(); toggleHide(hx.dataset.hide); return; }
+    SEL = t.dataset.v; PV[KIND] = SEL; renderStage(); document.querySelectorAll(".cz-tile").forEach(x => x.classList.toggle("sel", x === t));
+  });
+}
+function toggleKindHide(on) {
+  const rest = HID.filter(h => h !== "*" && h !== KIND + ":*" && !h.startsWith(KIND + ":"));
+  const others = HID.includes("*") ? CAT_KINDS_EXCEPT(KIND) : [];          // turning one tab back on while "hide everything" was set: keep the other tabs hidden
+  setHidden(on ? [...new Set([...HID.filter(h => h !== "*"), ...others, KIND + ":*"])] : [...new Set([...rest, ...others])]);
+}
+function CAT_KINDS_EXCEPT(k) { return Object.keys(KINDS).filter(x => x !== k).map(x => x + ":*"); }
+function renderListKeepFocus() { const pos = $("q").selectionStart; renderList(); const q = $("q"); q.focus(); q.setSelectionRange(pos, pos); }
+function setKind(k) { KIND = k; SEL = PV[k] === CAT.equipped[k] ? CAT.equipped[k] : PV[k]; SHOWN = 24; renderList(); renderStage(); }
+async function setHidden(arr) { try { const r = await Api.post("/api/cosmetics/hidden", { hidden: arr }); HID = r.hidden; CAT.hidden = HID; await syncCosmetics(true); renderList(); } catch (e) { bad(e); } }
+function toggleHide(v) {
+  const key = KIND + ":" + v;
+  if (HID.includes("*") || HID.includes(KIND + ":*")) {            // un-hiding one inside a hidden group: spell the rest out, then drop this one
+    const all = CAT.free[KIND].filter(x => x !== "default" && x !== v).map(x => KIND + ":" + x);
+    const rest = HID.filter(h => h !== "*" && h !== KIND + ":*");
+    const others = HID.includes("*") ? CAT_KINDS_EXCEPT(KIND) : [];
+    setHidden([...new Set([...rest, ...others, ...all])]); return;
+  }
+  setHidden(HID.includes(key) ? HID.filter(h => h !== key) : [...HID, key]);
+}
+
+async function equip(kind, value) { await Api.post("/api/cosmetics/equip", { kind, value }); CAT.equipped[kind] = value; }
+async function equipOne() {
+  try { await equip(KIND, SEL); await syncCosmetics(true); ok(`${label(KIND, SEL)} equipped!`); renderStage(); renderList(); } catch (e) { bad(e); }
+}
+async function equipAll() {
+  try { let n = 0; for (const k of Object.keys(PV)) if (PV[k] !== CAT.equipped[k] && owned(k, PV[k])) { await equip(k, PV[k]); n++; } await syncCosmetics(true); ok(`Equipped ${n} item${n === 1 ? "" : "s"}.`); renderStage(); renderList(); } catch (e) { bad(e); }
+}
+function resetPreview() { PV = { ...CAT.equipped }; SEL = PV[KIND]; renderStage(); renderList(); }
+async function buySel() {
+  const it = item(KIND, SEL); clearError($("error"));
+  if (!confirm(`Buy ${it.label} for ${money(it.price)} MWD?`)) return;
+  try {
+    await Api.post("/api/cosmetics/buy", { key: it.key }); it.owned = true; WALLET -= it.price; refreshBalance();
+    ok(`${it.label} is yours! Press Equip to wear it.`); renderStage(); renderList();
+  } catch (e) { bad(e); }
+}
+
+async function load() {
+  try {
+    [CAT, ME, WALLET] = await Promise.all([Api.get("/api/cosmetics"), Api.get("/api/profile/me"), Api.get("/api/wallet").then(w => w.balance)]);
+    HID = CAT.hidden || []; PV = { ...CAT.equipped }; SEL = PV[KIND];
+    $("cz").innerHTML = `<div class="cz-stage" id="stage"></div><div id="list"></div>`;
+    if (!CAT.enabled) { $("cz").innerHTML = `<div class="card">The customisation shop is closed right now.</div>`; return; }
+    const qs = new URLSearchParams(location.search), qk = qs.get("kind"), qv = qs.get("v");
+    if (qk && KINDS[qk]) { KIND = qk; if (qv && (item(qk, qv) || CAT.free[qk].includes(qv))) { SEL = qv; PV[qk] = qv; } }
+    renderStage(); renderList();
+  } catch (e) { $("cz").innerHTML = ""; bad(e); }
+}
+load();
+</script>
+</body>
+</html>

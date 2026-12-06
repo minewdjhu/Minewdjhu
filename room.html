@@ -33,7 +33,7 @@ Auth.requireLogin();
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const CODE = (params.get("code") || "").toUpperCase();
-let V = null, version = null, timer = null, busy = false, rerollMask = [false, false, false], FR = [];
+let CHAT_OPEN = localStorage.getItem('mwd_chat_open') !== '0', CHAT_SEEN = 0, V = null, version = null, timer = null, busy = false, rerollMask = [false, false, false], FR = [];
 const cardHtml = c => `<span class="playing-card ${/[♥♦]/.test(c) ? "red" : ""}">${esc(c)}</span>`;
 const hidden = n => Array.from({ length: n }, () => `<span class="playing-card back">?</span>`).join("");
 const dieHtml = (n, extra) => `<span class="die ${extra || ""}">${n}</span>`;
@@ -55,7 +55,10 @@ async function poll(first) {
     if (v.changed) { V = v; version = v.version; draw(); }
     else if (V) tickClock();
   } catch (e) {
-    if (/doesn't exist|not in this room/i.test(e.message || "")) { $("content").innerHTML = `<div class="card"><h2>This room has closed</h2><p>Rooms close when everyone has left. <a class="btn" href="casino.html#rooms">Back to the casino</a></p></div>`; return; }
+    if (/not in this room/i.test(e.message || "") && V) {            // dropped out (a sleeping phone, a bad signal): quietly step back in
+      try { await Api.post("/api/rooms/join", { code: CODE }); version = null; timer = setTimeout(() => poll(true), 400); return; } catch (e2) { /* fall through */ }
+    }
+    if (/doesn't exist|not in this room/i.test(e.message || "")) { $("content").innerHTML = `<div class="card"><h2>This room has closed</h2><p>A room closes once both players have left. <a class="btn" href="casino.html#rooms">Back to the casino</a></p></div>`; return; }
     bad(e);
   }
   timer = setTimeout(() => poll(false), document.hidden ? 5000 : 1500);
@@ -120,13 +123,27 @@ function boardHtml() {
 }
 function bindDice() { document.querySelectorAll(".die.tap").forEach((el, i) => el.onclick = () => { rerollMask[i] = !rerollMask[i]; el.classList.toggle("pick"); }); }
 
+function chatHtml() {
+  const msgs = V.chat || [], last = msgs.length ? msgs[msgs.length - 1].n : 0, unread = CHAT_OPEN ? 0 : Math.max(0, msgs.filter(m => m.n > CHAT_SEEN).length);
+  if (CHAT_OPEN) CHAT_SEEN = last;
+  return `<div class="livechat" style="margin-top:1rem"><button class="head" type="button" onclick="toggleChat()"><span>💬 Spectator chat <span class="mini">(only spectators see this, and it disappears when the room closes)</span>${unread ? `<span class="dotnew">${unread}</span>` : ""}</span><span>${CHAT_OPEN ? "▾ Collapse" : "▸ Expand"}</span></button>
+    ${CHAT_OPEN ? `<div class="body"><div class="feed" id="lc-feed">${msgs.length ? msgs.map(m => `<div class="msg ${m.me ? "me" : ""}"><span class="by">${esc(m.who)} &middot; ${esc(m.ts)}</span>${esc(m.text)}</div>`).join("") : `<div class="mini">No messages yet. Say something!</div>`}</div>
+      <form class="feed-form" onsubmit="sendChat(event)"><input id="lc-text" maxlength="200" placeholder="Chat with the other spectators…" autocomplete="off"><button class="btn small" type="submit">Send</button></form><div class="mini hidden" id="lc-err"></div></div>` : ""}</div>`;
+}
+function toggleChat() { CHAT_OPEN = !CHAT_OPEN; try { localStorage.setItem("mwd_chat_open", CHAT_OPEN ? "1" : "0"); } catch (e) {} draw(); }
+async function sendChat(ev) {
+  ev.preventDefault(); const inp = $("lc-text"), err = $("lc-err"), text = inp.value.trim(); if (!text) return; err.classList.add("hidden");
+  try { await Api.post(`/api/rooms/${CODE}/chat`, { text }); inp.value = ""; version = null; await poll(true); const f = $("lc-feed"); if (f) f.scrollTop = f.scrollHeight; $("lc-text") && $("lc-text").focus(); }
+  catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
+}
 function draw() {
+  const keep = (document.getElementById("lc-text") || {}).value, focused = !!document.activeElement && document.activeElement.id === "lc-text";
   const me = V.players.find(p => p.me), isP = V.role === "player", creator = V.is_creator;
   const lobby = V.phase === "lobby";
   const invite = isP && FR.length ? `<div class="chip-row" style="margin-top:.6rem"><select id="inv">${FR.map(f => `<option value="${esc(f.username)}">${esc(f.name)}</option>`).join("")}</select><button class="btn small secondary" onclick="post('invite',{username:$('inv').value},true).then(()=>{})">Invite a friend</button></div>` : "";
   $("content").innerHTML = `
   <div class="card"><div class="row-between"><div><h1 style="margin:0">${GAME_EMOJI[V.game] || "🃏"} ${esc(V.game_label)}</h1><div class="mini">${esc(V.blurb)}</div></div>
-      <div style="text-align:right"><div class="code-box" title="Click to copy" onclick="navigator.clipboard && navigator.clipboard.writeText('${V.code}'); this.title='Copied!'">${V.code}</div><div class="mini">${V.public ? "Public room" : "Private room"} &middot; ${V.spectators} watching</div></div></div>
+      <div style="text-align:right"><div class="code-box" title="Click to copy" onclick="navigator.clipboard && navigator.clipboard.writeText('${V.code}'); this.title='Copied!'">${V.code}</div><div class="mini">${{ private: "🔒 Private room", code: "🔑 Join by code", public: "🌐 Public room" }[V.visibility]} &middot; ${V.spectators} watching</div></div></div>
     <div class="row-between" style="margin-top:.8rem"><span>Bet: <strong class="mono">${money(V.bet)} MWD</strong> each &middot; <span class="mini">rake ${V.rake_pct}% of the pot</span></span>
       ${V.role === "spectator" ? `<span class="badge-pill">👀 Spectating</span>` : ""}<button class="btn small secondary" onclick="leave()">Leave room</button></div>
     ${V.versus && V.versus.wins + V.versus.losses + V.versus.ties > 0 ? `<div class="mini" style="margin-top:.4rem">Head to head: you're ${V.versus.wins}–${V.versus.losses}${V.versus.ties ? ` (${V.versus.ties} tied)` : ""} &middot; rating ${V.versus.my_rating} vs ${V.versus.their_rating}</div>` : ""}</div>
@@ -135,13 +152,18 @@ function draw() {
       <button class="btn ${me.ready ? "secondary" : ""}" onclick="post('ready',{ready:${!me.ready}})">${me.ready ? "Not ready" : "Ready"}</button></div></div>` : ""}
   ${lobby && isP && creator ? `<details class="card" style="margin-top:1rem"><summary><strong>Room options</strong></summary><div class="chip-row" style="margin-top:.6rem">
       <input id="o-bet" type="number" min="1" step="1" value="${V.bet}" style="max-width:8rem"><button class="btn small secondary" onclick="post('options',{bet:Number($('o-bet').value)})">Change bet</button>
-      <label class="mini"><input type="checkbox" id="o-pub" ${V.public ? "checked" : ""} onchange="post('options',{public:this.checked})"> Public (allows spectators)</label>
+      <div class="seg">${[["private", "🔒 Private"], ["code", "🔑 Join by code"], ["public", "🌐 Public"]].map(([v, l]) => `<button type="button" class="${V.visibility === v ? "on" : ""}" onclick="post('options',{visibility:'${v}'})">${l}</button>`).join("")}</div>
       <select id="o-game" onchange="post('options',{game:this.value})">${["blackjack", "liars_dice", "rps", "dice_duel"].map(g => `<option value="${g}" ${g === V.game ? "selected" : ""}>${GAME_EMOJI[g]} ${g.replace("_", " ")}</option>`).join("")}</select></div></details>` : ""}
   ${V.phase === "playing" ? `<div style="margin-top:1rem">${boardHtml()}</div>` : ""}
   ${resultHtml()}
+  ${lobby && V.intermission ? `<div class="card" style="margin-top:1rem;border-style:dashed"><strong>⏸ Intermission</strong>
+      <div class="mini" style="margin-top:.3rem">${V.role === "spectator" ? "You're still watching. " : ""}${V.players.length < 2 ? "Waiting for another player to take the seat." : "Waiting for both players to press Ready for the next round."} ${V.role === "spectator" ? "You'll see the next round start here, and this room stays open until both players have left." : ""}</div></div>` : ""}
   ${isP ? invite : ""}
+  ${V.role === "spectator" && V.chat !== null ? chatHtml() : ""}
   ${V.phase === "playing" ? `<p class="mini" style="margin-top:1rem">Bets are held for this round. If a player is gone for ${V.forfeit_seconds} seconds they forfeit.</p>` : ""}`;
   if (V.board && V.board.type === "dice_duel") bindDice();
+  const lt = $("lc-text"); if (lt && keep) lt.value = keep; if (lt && focused) { lt.focus(); lt.setSelectionRange(lt.value.length, lt.value.length); }
+  const lf = $("lc-feed"); if (lf) lf.scrollTop = lf.scrollHeight;
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(true); });
 enter();

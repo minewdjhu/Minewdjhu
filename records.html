@@ -11,28 +11,31 @@
 <main class="page">
   <h1>🏛️ Hall of Records</h1>
   <p class="lede">Long-term bragging rights, these update automatically whenever someone beats them.</p>
-  <div id="records" class="grid cols-3">Loading…</div>
+  <div id="records" class="records-grid">Loading…</div>
   <div id="seasons-box" class="hidden" style="margin-top:2rem;"><h2>🗓️ Past seasons</h2><div id="seasons" class="grid cols-3"></div></div>
 </main>
 <script src="js/config.js"></script>
 <script src="js/api.js"></script>
 <script>
 const LABELS = {
-  largest_portfolio: "💼 Largest net worth",
-  biggest_single_gain: "💰 Biggest single gain",
-  biggest_market_move_pct: "🎢 Biggest market move",
-  longest_login_streak: "🔥 Longest login streak",
-  casino_biggest_win: "🎰 Biggest casino win",
+  largest_portfolio: ["💼 Largest net worth", v => v.toFixed(2) + " MWD"],
+  biggest_single_gain: ["💰 Biggest single gain", v => v.toFixed(2) + " MWD"],
+  biggest_market_move_pct: ["🎢 Biggest market move", v => v.toFixed(2) + "%"],
+  longest_login_streak: ["🔥 Longest login streak", v => Math.round(v) + " days"],
+  casino_biggest_win: ["🎰 Biggest casino win", v => v.toFixed(2) + " MWD"],
+  biggest_bank_balance: ["🏦 Fullest bank vault", v => v.toFixed(2) + " MWD"],
+  biggest_group_pool: ["🤝 Biggest trader group pool", v => v.toFixed(2) + " MWD"],
+  best_weekly_growth: ["📈 Best week of growth", v => "+" + v.toFixed(2) + "%"],
 };
 Api.get("/api/records").then(rows => {
-  document.getElementById("records").innerHTML = rows.map(r => `
-    <div class="card">
-      <strong>${LABELS[r.category] || r.category}</strong>
-      <div style="font-family:var(--font-mono); font-size:1.4rem; margin:0.3rem 0;">${r.value.toFixed(2)}</div>
-      <p class="subtitle">${r.holder_username ? `<a href="profile.html?username=${esc(r.holder_username)}">${esc(r.holder_username)}</a>` : "-"} ${r.context ? "- " + r.context : ""}</p>
-    </div>
-  `).join("") || "<p>No records set yet, go make some history!</p>";
-}).catch(e => { document.getElementById("records").innerHTML = e.message; });
+  const by = Object.fromEntries(rows.map(r => [r.category, r]));
+  document.getElementById("records").innerHTML = Object.keys(LABELS).map(k => {
+    const [label, fmt] = LABELS[k], r = by[k];
+    return `<div class="card"><strong>${label}</strong>
+      <div style="font-family:var(--font-mono); font-size:1.4rem; margin:0.3rem 0;">${r ? fmt(r.value) : "Up for grabs"}</div>
+      <p class="subtitle">${r ? `${r.holder_username ? `<a href="profile.html?username=${esc(r.holder_username)}">${esc(r.holder_username)}</a>` : "-"} ${r.context ? "- " + esc(r.context) : ""}` : "Nobody has set this one yet."}</p></div>`;
+  }).join("");
+}).catch(e => { document.getElementById("records").innerHTML = esc(e.message); });
 Api.get("/api/seasons").then(d => {
   if (!d.past.length) return;
   document.getElementById("seasons-box").classList.remove("hidden");

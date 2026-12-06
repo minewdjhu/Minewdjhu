@@ -74,6 +74,12 @@
         <div id="reflex-game" style="margin-top:1rem;"></div>
       </div>
     </div>
+
+    <div class="card">
+      <h3>🎥 Content Warning: Film Run</h3>
+      <p class="subtitle">Pick where to film. Deeper means a bigger clip, but a better chance a harpoon monster eats your camera. 5 runs a day.</p>
+      <div id="film-area">Loading…</div>
+    </div>
   </div>
 </main>
 <script src="js/config.js"></script>
@@ -90,9 +96,7 @@ async function loadSummary() {
     const s = await Api.get("/api/arcade/summary");
     const bar = document.getElementById("summary-bar");
     bar.classList.remove("hidden");
-    bar.innerHTML = s.reward_cap === null || s.reward_cap === undefined
-      ? `Earned today: <strong>${money(s.reward_today)}</strong> &middot; no daily limit`
-      : `Earned today: <strong>${money(s.reward_today)}</strong> / ${money(s.reward_cap)} daily cap${Number(s.reward_today) >= Number(s.reward_cap) ? " &middot; <strong>cap reached, resets tomorrow</strong>" : ""}`;
+    bar.innerHTML = s.reward_cap === null ? `Earned today: <strong>${money(s.reward_today)}</strong> &middot; no daily earnings limit right now` : `Earned today: <strong>${money(s.reward_today)}</strong> / ${money(s.reward_cap)} daily cap${Number(s.reward_today) >= Number(s.reward_cap) ? " &middot; <strong>cap reached, rewards resume tomorrow</strong>" : ""}`;
   } catch (e) { /* ignore */ }
 }
 loadSummary();
@@ -164,6 +168,18 @@ async function runDerby(name) {
     document.getElementById("derby-area").innerHTML = `<ol style="margin:.2rem 0 .6rem 1.2rem;">${r.order.map(n => `<li>${esc(n)}${n === name ? " ⭐" : ""}</li>`).join("")}</ol>
       <div class="alert ${r.won ? "success" : "info"}">${r.won ? "Your horse won!" : "Not this time."} ${earned(r.reward)}</div><button class="btn secondary" onclick="location.reload()">Race again</button>`;
   } catch (e) { miniErr("derby-area", e); }
+}
+(async () => {
+  try {
+    const spots = await Api.get(A + "film-run/spots");
+    document.getElementById("film-area").innerHTML = spots.map(p => `<div class="opt-row" style="padding:.35rem 0;"><div><strong>${esc(p.name)}</strong> <span class="small-text">${p.chance_pct}% to get the clip · pays ${p.win_reward}</span></div><button class="btn small" data-spot="${esc(p.name)}">Film</button></div>`).join("");
+    document.querySelectorAll("#film-area [data-spot]").forEach(b => b.onclick = () => runFilm(b.dataset.spot));
+  } catch (e) {}
+})();
+async function runFilm(spot) {
+  try { const r = await Api.post(A + "film-run/film", { spot });
+    document.getElementById("film-area").innerHTML = `<div style="font-size:2rem;text-align:center">${r.won ? "🎬" : "💀"}</div><div class="alert ${r.won ? "success" : "info"}">${esc(r.message)} ${earned(r.reward)}</div><button class="btn secondary" onclick="location.reload()">Film again</button>`;
+  } catch (e) { miniErr("film-area", e); }
 }
 let currentCase = null;
 async function newCase() {

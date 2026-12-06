@@ -14,7 +14,7 @@
 <main class="page">
   <section class="hero">
     <h1>Welcome to <span class="grad-text">Minewdjhu</span></h1>
-    <p class="lede">A made-up economy for a real community. Trade markets, ride a crash, spin the wheel and climb the leaderboard. Everything works whether or not anyone else is online right now.</p>
+    <p class="lede">A made-up economy for a real community, with no real money anywhere. Trade stocks and creator coins, team up in trader groups, challenge friends to duels, play the casino and the arcade, climb the leaderboard and make your profile your own. Everything works whether or not anyone else is online right now.</p>
     <div class="chip-row">
       <a class="btn" href="markets.html">Explore markets</a>
       <a class="btn secondary" href="arcade.html">Play the arcade</a>
@@ -25,6 +25,7 @@
     </div>
   </section>
 
+  <div id="pings-card" class="card pings hidden" style="margin-bottom:1rem;"></div>
   <div id="checklist-card" class="card welcome hidden" style="margin-bottom:1rem;"></div>
   <div id="challenge-card" class="card hidden" style="margin-bottom:1rem;"></div>
   <div id="friends-card" class="card hidden" style="margin-bottom:1rem;border-color:var(--amber);"></div>
@@ -174,6 +175,29 @@ async function loadChallenge() {
   } catch (e) { /* optional */ }
 }
 if (Auth.isLoggedIn() && !Auth.isAdmin()) { loadChecklist(); loadChallenge(); }
+
+// ---- Pending invites: friend requests, group invites, joint bank invitations and duel challenges can be answered right here.
+//      The card only appears when something is actually waiting.
+async function loadPings() {
+  const box = document.getElementById("pings-card");
+  try {
+    const p = await Api.get("/api/pings");
+    if (!p.total) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+    const row = (icon, text, accept, decline) => `<div class="ping-row"><span>${icon} ${text}</span><span class="chip-row"><button class="btn small" onclick="${accept}">Accept</button><button class="btn small secondary" onclick="${decline}">Decline</button></span></div>`;
+    box.innerHTML = `<div class="row-between"><strong>📬 Waiting for your answer (${p.total})</strong><span class="mini">Only shows when something's new</span></div><div id="ping-err" class="alert error hidden" style="margin-top:.5rem"></div>
+      ${p.friends.map(r => row("👥", `<strong>${esc(r.name)}</strong> sent you a friend request`, `pingDo('/api/friends/requests/${r.id}/accept')`, `pingDo('/api/friends/requests/${r.id}/decline')`)).join("")}
+      ${p.groups.map(g => row("🤝", `<strong>${esc(g.from)}</strong> invited you to <strong>${esc(g.group)}</strong>`, `pingDo('/api/groups/invites/answer',{id:${g.id},accept:true})`, `pingDo('/api/groups/invites/answer',{id:${g.id},accept:false})`)).join("")}
+      ${p.group_requests.map(g => row("🙋", `<strong>${esc(g.name)}</strong> wants to join <strong>${esc(g.group)}</strong>`, `pingDo('/api/groups/${g.group_id}/requests/answer',{id:${g.id},accept:true})`, `pingDo('/api/groups/${g.group_id}/requests/answer',{id:${g.id},accept:false})`)).join("")}
+      ${p.joint.map(j => row("🏦", `<strong>${esc(j.name)}</strong> wants a joint bank account with you`, `pingDo('/api/joint/answer',{id:${j.id},accept:true})`, `pingDo('/api/joint/answer',{id:${j.id},accept:false})`)).join("")}
+      ${p.duels.map(d => row("⚔️", `<strong>${esc(d.name)}</strong> challenged you to a <strong>${esc(d.length)}</strong> duel for ${money(d.stake)} MWD each`, `pingDo('/api/duels/accept',{id:${d.id}})`, `pingDo('/api/duels/decline',{id:${d.id}})`)).join("")}`;
+    box.classList.remove("hidden");
+  } catch (e) { /* optional */ }
+}
+async function pingDo(path, body) {
+  try { await Api.post(path, body); refreshBalance(); refreshFriendDot(); } catch (e) { const el = document.getElementById("ping-err"); if (el) { el.textContent = e.message; el.classList.remove("hidden"); } return; }
+  loadPings();
+}
+if (Auth.isLoggedIn() && !Auth.isAdmin()) loadPings();
 </script>
 </body>
 </html>

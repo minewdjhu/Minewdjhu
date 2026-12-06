@@ -73,15 +73,20 @@ function duelStatus(d) {
   if (d.status === "done") return d.result === "win" ? (d.won ? `<span class="pos">🏆 You won</span>` : `<span class="neg">You lost</span>`) : d.result === "tie" ? "Tie: stakes returned" : "No winner: stakes returned";
   return d.status === "declined" ? "Declined" : "Cancelled";
 }
+function duelDesc(c, minutes) {
+  const p = c.presets.find(x => x.minutes === Number(minutes)) || c.presets[c.presets.length - 1];
+  return `A <strong>${p.label}</strong> growth showdown with a friend. Each of you puts up a stake (${money(c.min_stake)} to ${money(c.max_stake)} MWD). Whoever's net worth grows by the bigger % over the ${p.label} wins the pot minus a ${c.cut_pct}% cut. Money you send or borrow doesn't count, and you each need ${p.min_trades}+ trade${p.min_trades === 1 ? "" : "s"}. A tie or no winner gives both stakes back. The loser only loses their own stake.`;
+}
 function duelCard(du, friends) {
   if (!du.enabled) return "";
   const c = du.config;
   return `<div class="card" style="margin-bottom:1rem;">
     <strong>⚔️ Friend duels</strong>
-    <p class="small-text" style="margin:.3rem 0 .6rem;">A ${c.hours}-hour growth showdown with a friend. Each of you puts up a stake (${money(c.min_stake)} to ${money(c.max_stake)} MWD). Whoever's net worth grows by the bigger % wins the pot minus a ${c.cut_pct}% cut. Money you send or borrow doesn't count, and you each need ${c.min_trades}+ trades. A tie or no winner gives both stakes back. The loser only loses their own stake.</p>
+    <p class="small-text" id="duel-desc" style="margin:.3rem 0 .6rem;">${duelDesc(c, c.default_minutes)}</p>
     ${friends.length ? `<form id="duel-form" class="chip-row"><select id="duel-who">${friends.map(f => `<option value="${esc(f.username)}">${esc(f.name)}</option>`).join("")}</select>
+      <select id="duel-len" title="How long the duel lasts">${c.presets.map(p => `<option value="${p.minutes}" ${p.minutes === c.default_minutes ? "selected" : ""}>${p.label}</option>`).join("")}</select>
       <input id="duel-stake" type="number" min="${c.min_stake}" max="${c.max_stake}" step="1" value="${c.min_stake}" style="max-width:8rem"><button class="btn small" type="submit">Challenge</button></form>` : `<div class="small-text">Add a friend to start a duel.</div>`}
-    ${du.duels.length ? `<table class="tight" style="margin-top:.7rem"><thead><tr><th>Against</th><th>Stake</th><th>Status</th></tr></thead><tbody>${du.duels.map(d => `<tr><td><a href="profile.html?username=${encodeURIComponent(d.other)}">${esc(d.other_name)}</a></td><td>${money(d.stake)}</td><td>${duelStatus(d)}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${du.duels.length ? `<table class="tight" style="margin-top:.7rem"><thead><tr><th>Against</th><th>Stake</th><th>Length</th><th>Status</th></tr></thead><tbody>${du.duels.map(d => `<tr><td><a href="profile.html?username=${encodeURIComponent(d.other)}">${esc(d.other_name)}</a></td><td>${money(d.stake)}</td><td>${esc(d.length)}</td><td>${duelStatus(d)}</td></tr>`).join("")}</tbody></table>` : ""}
   </div>`;
 }
 function ladderCard(friends) {
@@ -151,7 +156,8 @@ async function load() {
       <li><strong>💸 No fees</strong> when you send MWD to a friend.</li>
       <li><strong>🏅 Badges:</strong> <em>I Have Some Friends</em>, <em>Social Butterfly</em> (5 friends) and <em>Besties</em> (reach that level).</li>
       <li class="small-text">MWD rewards start once your accounts and the friendship are 24 hours old. Everything else works straight away.</li></ul></details>`;
-  const df = $("duel-form"); if (df) df.addEventListener("submit", e => { e.preventDefault(); run(() => Api.post("/api/duels/challenge", { username: $("duel-who").value, stake: Number($("duel-stake").value) }), "Challenge sent! Your stake is held until it's settled."); });
+  const dl = $("duel-len"); if (dl) dl.addEventListener("change", () => { $("duel-desc").innerHTML = duelDesc(window.DUEL_CFG, dl.value); });
+  const df = $("duel-form"); if (df) df.addEventListener("submit", e => { e.preventDefault(); run(() => Api.post("/api/duels/challenge", { username: $("duel-who").value, stake: Number($("duel-stake").value), minutes: Number($("duel-len").value) }), "Challenge sent! Your stake is held until it's settled."); });
   $("add-form").addEventListener("submit", e => { e.preventDefault(); const v = $("add-name").value.trim(); if (v) run(() => Api.post("/api/friends/request", { username: v }), r => r.became_friends ? `You and ${r.username} are friends now!` : `Request sent to ${r.username}.`); });
 }
 function answer(id, what) { run(() => Api.post(`/api/friends/requests/${id}/${what}`), what === "accept" ? "You're friends now! 🎉" : what === "decline" ? "Declined." : "Cancelled."); }

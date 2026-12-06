@@ -9,21 +9,32 @@
 <body>
 <div id="nav"></div>
 <main class="page">
-  <h1>Badges</h1>
+  <h1>🎖️ Badges</h1>
+  <p class="lede">Every badge in the game. The ones you haven't earned yet are greyed out with a lock, and tell you how to get them. Unlock a badge for the first time and you get a few MWD as a thank-you.</p>
+  <div class="chip-row" id="filters" style="margin-bottom:1rem"></div>
   <div id="list" class="grid cols-3">Loading…</div>
 </main>
 <script src="js/config.js"></script>
 <script src="js/api.js"></script>
 <script>
-Api.get("/api/badges").then(rows => {
+let ROWS = [], FILTER = "all";
+function draw() {
+  const earned = ROWS.filter(b => b.earned).length;
+  document.getElementById("filters").innerHTML = [["all", `All (${ROWS.length})`], ["earned", `🏆 Earned (${earned})`], ["locked", `🔒 Locked (${ROWS.length - earned})`]].map(([k, l]) => `<button class="btn small ${FILTER === k ? "" : "secondary"}" onclick="FILTER='${k}';draw()">${l}</button>`).join("");
+  const rows = ROWS.filter(b => FILTER === "all" || (FILTER === "earned" ? b.earned : !b.earned)).sort((a, b) => (b.earned - a.earned) || a.name.localeCompare(b.name));
   document.getElementById("list").innerHTML = rows.map(b => `
-    <div class="card">
+    <div class="card badge-card ${b.earned ? "" : "locked"}">
+      ${b.earned ? `<span class="lockmark" title="You have this one">✅</span>` : Auth.isLoggedIn() ? `<span class="lockmark" title="Locked">🔒</span>` : ""}
       <div style="font-size:1.8rem;">${b.emoji}</div>
       <strong>${esc(b.name)}</strong>
-      <p class="subtitle">${esc(b.description)}</p>
-      <p class="subtitle" style="margin-bottom:0;">Held by ${b.holder_count} player${b.holder_count !== 1 ? "s" : ""}</p>
-    </div>`).join("") || "<p>No badges yet.</p>";
-}).catch(e => { document.getElementById("list").innerHTML = e.message; });
+      <p class="subtitle" style="margin:.2rem 0 0">${esc(b.description)}</p>
+      ${!b.earned && Auth.isLoggedIn() ? `<div class="how">🗝️ ${esc(b.how || "")}</div>
+        ${b.progress ? `<div style="margin-top:.5rem"><div class="progress"><i style="width:${Math.min(100, b.progress.current / b.progress.target * 100)}%"></i></div><div class="mini" style="margin-top:.2rem">${b.progress.current} / ${b.progress.target}</div></div>` : ""}` : ""}
+      ${b.reward ? `<span class="reward" title="Paid once, the first time you unlock it">🪙 +${money(b.reward)} MWD${b.earned ? " (collected)" : ""}</span>` : ""}
+      <p class="subtitle" style="margin:.5rem 0 0;">Held by ${b.holder_count} player${b.holder_count !== 1 ? "s" : ""}</p>
+    </div>`).join("") || "<p>Nothing here.</p>";
+}
+Api.get("/api/badges").then(rows => { ROWS = rows; draw(); }).catch(e => { document.getElementById("list").innerHTML = esc(e.message); });
 </script>
 </body>
 </html>

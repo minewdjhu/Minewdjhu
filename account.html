@@ -19,8 +19,16 @@
       <label class="mini"><input type="checkbox" id="pref-reduce"> On</label></div>
     <div class="opt-row"><div><strong>Bottom tab bar (phones)</strong><div class="mini">Home, Markets, Casino, Friends and Me along the bottom. "Automatic" turns it on when the site is opened from your home screen.</div></div>
       <select id="pref-tabbar" style="max-width:190px"><option value="auto">Automatic</option><option value="on">Always on</option><option value="off">Off (top menu)</option></select></div>
-    <div class="opt-row" id="install-row"><div><strong>📲 Put it on your home screen</strong><div class="mini" id="install-note">Opens full screen like an app. No app store needed.</div><div id="install-hint"></div></div>
-      <button class="btn small" id="install-btn-account">Add to home screen</button></div>
+    <div class="opt-row"><div><strong>Show emojis in the top menu</strong><div class="mini">Puts an emoji next to every menu link (📈 Markets, 🎰 Casino…). Switch it off for plain text on all of them.</div></div>
+      <label><input type="checkbox" id="pref-emoji"></label></div>
+    <div class="opt-row"><div><strong>Name of the game</strong><div class="mini">Shows "Minewdjhu" or "Minewdjhu Stocks" in the menu and on the browser tab. Only changes what you see.</div></div>
+      <select id="pref-title" style="max-width:190px"><option value="plain">Minewdjhu</option><option value="stocks">Minewdjhu Stocks</option></select></div>
+    <div class="opt-row"><div><strong>Page descriptions</strong><div class="mini">The intro text under page titles. "Until I dismiss them" shows each once with a Got it button, then folds it into a small ⓘ you can tap to read it again.</div></div>
+      <span class="chip-row"><select id="pref-tips" style="max-width:210px"><option value="smart">Until I dismiss them</option><option value="always">Always show</option><option value="hidden">Keep hidden (ⓘ)</option></select><button class="btn small secondary" id="tips-reset" type="button">Show them all again</button></span></div>
+    <div class="opt-row" style="align-items:flex-start"><div><strong>Bottom tab bar shortcuts</strong><div class="mini">Pick the five pages on the bar along the bottom of your phone. Saved to your account.</div></div>
+      <div style="min-width:240px"><div id="tab-slots" class="chip-row"></div><div class="chip-row" style="margin-top:.5rem"><button class="btn small" id="tabs-save" type="button">Save shortcuts</button><button class="btn small secondary" id="tabs-reset" type="button">Reset</button></div><div class="mini" id="tabs-msg"></div></div></div>
+    <div class="opt-row" id="install-row"><div><strong>📲 Recover app</strong><div class="mini" id="install-note">Deleted the app from your phone by accident? Press this to get it back on your home screen. It opens full screen like an app, no app store needed. (An app icon you pick in the Shop is applied when you reinstall.)</div><div id="install-hint"></div></div>
+      <button class="btn small" id="install-btn-account">Recover app</button></div>
   </div>
 
   <h2>Profile</h2>
@@ -30,8 +38,7 @@
     <label>Title<input type="text" id="title" maxlength="40" placeholder="e.g. Market Watcher"></label>
     <label>Bio <span class="mini" id="bio-count">0 / 160</span><textarea id="bio" rows="3" maxlength="160" placeholder="A line or two about you. Plain text only."></textarea></label>
     <label class="mini" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="friends_private"> Keep my friends list private (only you will see it on your profile)</label>
-    <div class="grid cols-3" id="equip-grid"></div>
-    <p class="mini">Want more looks? The <a href="shop.html">Shop</a> has a Customisation tab. Anything you buy or are gifted shows up in these lists.</p>
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap"><span>🎨 Your avatar, frame, name effect, colours and backgrounds live on the Customise page, with a live preview.</span><a class="btn small" href="customise.html">Open Customise</a></div>
     <button class="btn" type="submit">Save</button>
   </form>
 
@@ -62,26 +69,13 @@
 <script>
 Auth.requireLogin();
 
-const KIND_LABELS = { avatar: "Avatar", border: "Profile frame", background: "Card background", theme: "Colour theme", name_fx: "Name effect", site_bg: "Site background (only you see it)" };
-let CAT = null;
-function optionLabel(kind, value) {
-  if (value === "default") return "Default";
-  const it = CAT.items.find(i => i.key === kind + ":" + value);
-  return it ? it.label : value.replace(/^preset-/, "Preset ").replace(/-/g, " ").replace(/^./, c => c.toUpperCase());
-}
 async function loadProfile() {
-  const [p, cat] = await Promise.all([Api.get("/api/profile/me"), Api.get("/api/cosmetics")]);
-  CAT = cat;
+  const p = await Api.get("/api/profile/me");
   document.getElementById("display_name").value = p.display_name || "";
   document.getElementById("title").value = p.title || "";
   const ex = await Api.get("/api/profile/" + encodeURIComponent(Auth.getUsername()) + "/extras");
   document.getElementById("bio").value = ex.bio || ""; updateBioCount();
   document.getElementById("friends_private").checked = !!ex.friends_private;
-  const owned = new Set(cat.items.filter(i => i.owned).map(i => i.value + "|" + i.kind));
-  document.getElementById("equip-grid").innerHTML = Object.keys(KIND_LABELS).map(kind => {
-    const opts = [...cat.free[kind], ...cat.items.filter(i => i.kind === kind && i.owned).map(i => i.value)];
-    return `<label>${KIND_LABELS[kind]}<select data-kind="${kind}">${opts.map(v => `<option value="${esc(v)}" ${cat.equipped[kind] === v ? "selected" : ""}>${esc(optionLabel(kind, v))}</option>`).join("")}</select></label>`;
-  }).join("");
 }
 function updateBioCount() { const t = document.getElementById("bio"); document.getElementById("bio-count").textContent = t.value.length + " / 160"; }
 document.getElementById("bio").addEventListener("input", updateBioCount);
@@ -95,20 +89,40 @@ document.getElementById("custom-form").addEventListener("submit", async (e) => {
     await Api.post("/api/profile/customize", { display_name: document.getElementById("display_name").value.trim() || null, title: document.getElementById("title").value.trim() || null });
     await Api.post("/api/profile/bio", { bio: document.getElementById("bio").value });
     await Api.post("/api/profile/friends-privacy", { friends_private: document.getElementById("friends_private").checked });
-    for (const sel of document.querySelectorAll("#equip-grid select")) {
-      if (sel.value !== CAT.equipped[sel.dataset.kind]) await Api.post("/api/cosmetics/equip", { kind: sel.dataset.kind, value: sel.value });
-    }
-    await syncCosmetics(true);
     alert("Saved!");
     loadProfile();
   } catch (err) { showError(errEl, err); }
 });
+
+// --- the five tab-bar shortcuts: saved to the account, so they follow you to any device ---
+(function tabEditor() {
+  let cur = [...myTabs()];
+  const box = document.getElementById("tab-slots"), msg = document.getElementById("tabs-msg");
+  function draw() {
+    box.innerHTML = cur.map((k, i) => `<select data-i="${i}" style="max-width:150px">${Object.keys(TAB_DEFS).map(t => `<option value="${t}" ${t === k ? "selected" : ""}>${TAB_DEFS[t][1]} ${TAB_DEFS[t][2]}</option>`).join("")}</select>`).join("");
+    box.querySelectorAll("select").forEach(sel => sel.onchange = () => { cur[Number(sel.dataset.i)] = sel.value; });
+  }
+  draw();
+  document.getElementById("tabs-save").onclick = async () => {
+    msg.textContent = "";
+    if (new Set(cur).size !== 5) { msg.textContent = "Pick five different pages."; return; }
+    try { const r = await Api.post("/api/profile/tabs", { tabs: cur }); const c = JSON.parse(localStorage.getItem("mwd_cx") || "{}"); c.tabs = r.tabs; localStorage.setItem("mwd_cx", JSON.stringify(c)); renderTabbar(); msg.textContent = "Saved. Your tab bar now shows these five."; }
+    catch (e) { msg.textContent = e.message; }
+  };
+  document.getElementById("tabs-reset").onclick = () => { cur = [...DEFAULT_TABS]; draw(); document.getElementById("tabs-save").click(); };
+})();
 
 // --- appearance preferences are stored on this device and apply straight away ---
 (function prefs() {
   const p = Prefs.get();
   const mode = document.getElementById("pref-mode"), red = document.getElementById("pref-reduce"), tab = document.getElementById("pref-tabbar");
   mode.value = p.mode; red.checked = !!p.reduce; tab.value = p.tabbar;
+  const emo = document.getElementById("pref-emoji"), ttl = document.getElementById("pref-title"), tps = document.getElementById("pref-tips");
+  emo.checked = !!p.emoji; ttl.value = p.title; tps.value = p.tips;
+  emo.onchange = () => { Prefs.set({ emoji: emo.checked }); renderNav(); };
+  ttl.onchange = () => { Prefs.set({ title: ttl.value }); renderNav(); document.title = document.title.replace(/Minewdjhu( Stocks)?/, ttl.value === "stocks" ? "Minewdjhu Stocks" : "Minewdjhu"); };
+  tps.onchange = () => { Prefs.set({ tips: tps.value }); };
+  document.getElementById("tips-reset").onclick = () => { Tips.reset(); Prefs.set({ tips: "smart" }); tps.value = "smart"; alert("Done. Page descriptions will show again until you dismiss them."); };
   mode.onchange = () => Prefs.set({ mode: mode.value });
   red.onchange = () => Prefs.set({ reduce: red.checked });
   tab.onchange = () => Prefs.set({ tabbar: tab.value });
@@ -116,6 +130,7 @@ document.getElementById("custom-form").addEventListener("submit", async (e) => {
   if (Install.installed()) { btn.classList.add("hidden"); note.textContent = "You're already using the home-screen version. 🎉"; return; }
   if (!Install.isMobile()) { note.textContent = "Open this site on your phone to add it to your home screen. On a computer your browser may also offer an Install button in the address bar."; btn.classList.add("hidden"); return; }
   btn.onclick = async () => {
+    try { localStorage.removeItem("mwd_install_dismissed"); } catch (e) {}
     const r = await Install.prompt();
     if (r === "ios") hint.innerHTML = Install.hintHtml();
     else if (r === "manual") hint.innerHTML = `<div class="ios-steps">Open your browser's menu (the three dots) and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</div>`;
