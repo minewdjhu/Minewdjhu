@@ -10,4 +10,4 @@
 //   const API_BASE_URL = "https://random-words-here.trycloudflare.com";
 //
 // For local testing (backend on the same computer) leave it like this:
-const API_BASE_URL = "https://tar-harley-retailers-magazine.trycloudflare.com";
+const API_BASE_URL = "https://example-supporters-answering-ran.trycloudflare.com";
