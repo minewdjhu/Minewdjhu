@@ -10,7 +10,7 @@ const ROOT = window.location.pathname.includes("/admin/") ? "../" : "";
 // --- Update 6: player preferences (light theme, reduce animations, tab bar) and personal cosmetics, applied before the page draws ---
 const Prefs = {
   KEY: "mwd_prefs",
-  get() { const d = { mode: "dark", reduce: false, tabbar: "auto", emoji: true, title: "plain", tips: "smart" }; try { return Object.assign(d, JSON.parse(localStorage.getItem(this.KEY) || "{}")); } catch (e) { return d; } },
+  get() { const d = { mode: "dark", reduce: false, tabbar: "auto", emoji: true, title: "stocks", tips: "smart" }; try { const o = JSON.parse(localStorage.getItem(this.KEY) || "{}"); if (!o.titleSet) delete o.title; return Object.assign(d, o); } catch (e) { return d; } },
   set(patch) { try { localStorage.setItem(this.KEY, JSON.stringify(Object.assign(this.get(), patch))); } catch (e) {} this.apply(); },
   isStandalone() { return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; },
   apply() {
@@ -212,6 +212,8 @@ function renderNav() {
   renderTabbar();
   Tips.apply();
   applyGameName();
+  const nm = document.querySelector("details.nav-more"); if (nm && window.matchMedia("(max-width: 900px)").matches) nm.open = true;
+  Fold.apply();
 }
 
 // --- "Something is happening" banner (live events and open predictions) ------
@@ -454,7 +456,7 @@ window.addEventListener("appinstalled", () => { Install.deferred = null; renderI
   setPwaLinks();
   add("meta", { name: "theme-color", content: "#0a0f1f" });
   add("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
-  add("meta", { name: "apple-mobile-web-app-title", content: "Minewdjhu" });
+  add("meta", { name: "apple-mobile-web-app-title", content: "Minewdjhu Stocks" });
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register(ROOT + "sw.js").catch(() => {});
 })();
 // The home-screen icon is picked when the app is installed, so the page points at the manifest of the icon the player chose in the Shop.
@@ -465,19 +467,28 @@ function setPwaLinks() {
   if (t) t.href = ROOT + (icon === "default" ? "icons/apple-touch-icon.png" : `icons/app-${icon}-180.png`);
 }
 function applyGameName() {
-  if (Prefs.get().title === "stocks") document.title = document.title.replace(/Minewdjhu(?! Stocks)/g, "Minewdjhu Stocks");
+  const name = Prefs.get().title === "stocks" ? "Minewdjhu Stocks" : "Minewdjhu";
+  document.title = document.title.replace(/Minewdjhu( Stocks)?/g, name);
+  document.querySelectorAll("[data-gamename]").forEach(el => { el.textContent = name; });
 }
 function renderInstallBanner() {
   const el = document.getElementById("install-banner");
   if (!el) return;
-  let dismissed = false; try { dismissed = localStorage.getItem("mwd_install_dismissed") === "1"; } catch (e) {}
+  let dismissed = false, mini = false; try { dismissed = localStorage.getItem("mwd_install_dismissed") === "1"; mini = localStorage.getItem("mwd_install_min") === "1"; } catch (e) {}
   if (dismissed || Install.installed() || !Install.isMobile() || (!Install.deferred && !Install.isIOS())) { el.classList.remove("show"); el.innerHTML = ""; return; }
-  el.innerHTML = Install.deferred
-    ? `<span>📲 Put Minewdjhu on your home screen. No app store needed.</span><button class="btn small" id="ib-install">Install</button><button class="link-btn" id="ib-x" title="Not now">&times;</button>`
-    : `<span>📲 Add Minewdjhu to your home screen:</span>${Install.hintHtml()}<button class="link-btn" id="ib-x" title="Not now">&times;</button>`;
+  const setMin = v => { try { localStorage.setItem("mwd_install_min", v ? "1" : "0"); } catch (e) {} renderInstallBanner(); };
+  if (mini) {
+    el.innerHTML = `<button class="link-btn" id="ib-open">📲 Get the app ▾</button><button class="link-btn" id="ib-x" title="Not now">&times;</button>`;
+  } else {
+    el.innerHTML = Install.deferred
+      ? `<span>📲 Put Minewdjhu Stocks on your home screen. No app store needed.</span><button class="btn small" id="ib-install">Install</button><button class="link-btn" id="ib-min" title="Make this smaller">▴ Minimise</button><button class="link-btn" id="ib-x" title="Not now">&times;</button>`
+      : `<span>📲 Add Minewdjhu Stocks to your home screen:</span>${Install.hintHtml()}<button class="link-btn" id="ib-min" title="Make this smaller">▴ Minimise</button><button class="link-btn" id="ib-x" title="Not now">&times;</button>`;
+  }
   el.classList.add("show");
   const x = document.getElementById("ib-x"); if (x) x.onclick = () => { try { localStorage.setItem("mwd_install_dismissed", "1"); } catch (e) {} el.classList.remove("show"); };
   const b = document.getElementById("ib-install"); if (b) b.onclick = () => Install.prompt();
+  const mn = document.getElementById("ib-min"); if (mn) mn.onclick = () => setMin(true);
+  const op = document.getElementById("ib-open"); if (op) op.onclick = () => setMin(false);
 }
 
 // --- Bottom tab bar (phones). Switched on automatically from the home screen, or by the player in Account. ----------------
@@ -485,7 +496,7 @@ const TAB_DEFS = { home: ["index.html", "🏠", "Home"], markets: ["markets.html
   me: ["profile.html", "🙂", "Me"], bank: ["bank.html", "🏦", "Bank"], arcade: ["arcade.html", "🕹️", "Arcade"], predictions: ["predictions.html", "🔮", "Predict"], shop: ["shop.html", "🛍️", "Shop"],
   customise: ["customise.html", "🎨", "Customise"], events: ["events.html", "🎉", "Events"], news: ["news.html", "📰", "News"], players: ["players.html", "🧑‍🤝‍🧑", "Players"],
   groups: ["groups.html", "🤝", "Groups"], quests: ["quests.html", "🎯", "Quests"], leaderboard: ["leaderboard.html", "🏆", "Ranks"], wallet: ["wallet.html", "👛", "Wallet"],
-  notifications: ["notifications.html", "🔔", "Alerts"] };
+  notifications: ["notifications.html", "🔔", "Alerts"], badges: ["badges.html", "🎖️", "Badges"], records: ["records.html", "🏅", "Records"] };
 const DEFAULT_TABS = ["home", "markets", "casino", "friends", "me"];
 function myTabs() {
   let t = null; try { t = JSON.parse(localStorage.getItem("mwd_cx") || "{}").tabs; } catch (e) {}
@@ -532,3 +543,56 @@ const Tips = {
   },
 };
 document.addEventListener("DOMContentLoaded", () => { setTimeout(() => { Tips.apply(); applyGameName(); }, 0); });
+
+
+// =====================================================================================================================
+// Fold: collapse and expand sections that clutter smaller screens. h2.foldable folds everything under it; Fold.card(el) folds a card
+// down to its first row. The state is remembered per page on this device.
+// =====================================================================================================================
+const Fold = {
+  KEY: "mwd_folds",
+  state() { try { return JSON.parse(localStorage.getItem(this.KEY) || "{}"); } catch (e) { return {}; } },
+  save(id, folded) { const s = this.state(); if (folded) s[id] = 1; else delete s[id]; try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {} },
+  page() { return (window.location.pathname.split("/").pop() || "index").replace(".html", ""); },
+  apply() {
+    document.querySelectorAll("main h2.foldable").forEach(h => {
+      if (h.dataset.foldReady) return; h.dataset.foldReady = "1";
+      const id = `${this.page()}:${h.textContent.trim().slice(0, 28)}`, body = [];
+      for (let n = h.nextElementSibling; n && !/^H[12]$/.test(n.tagName); n = n.nextElementSibling) body.push(n);
+      const chev = document.createElement("button"); chev.type = "button"; chev.className = "fold-chev"; chev.setAttribute("aria-label", "Collapse or expand this section");
+      const set = c => { body.forEach(n => n.classList.toggle("fold-hidden", c)); chev.textContent = c ? "▸" : "▾"; h.classList.toggle("is-folded", c); };
+      const toggle = () => { const c = !h.classList.contains("is-folded"); set(c); this.save(id, c); };
+      chev.onclick = e => { e.stopPropagation(); toggle(); };
+      h.addEventListener("click", e => { if (!e.target.closest("a, button")) toggle(); });
+      h.insertBefore(chev, h.firstChild); set(!!this.state()[id]);
+    });
+  },
+  card(el, id) {
+    if (!el || el.dataset.foldReady || el.classList.contains("hidden")) return; el.dataset.foldReady = "1"; el.classList.add("foldable-card");
+    const key = `${this.page()}:card:${id || el.id}`, kids = [...el.children];
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "fold-chev fold-corner"; btn.setAttribute("aria-label", "Collapse or expand");
+    const set = c => { kids.slice(1).forEach(k => k.classList.toggle("fold-hidden", c)); btn.textContent = c ? "▸" : "▾"; el.classList.toggle("is-folded", c); };
+    btn.onclick = () => { const c = !el.classList.contains("is-folded"); set(c); this.save(key, c); };
+    el.appendChild(btn); set(!!this.state()[key]);
+  },
+};
+
+
+// Switch labels that say "On" / "Yes" (the admin pages) follow the switch: "Off" / "No" when it is off.
+const SW_WORDS = { On: ["On", "Off"], Off: ["On", "Off"], Yes: ["Yes", "No"], No: ["Yes", "No"], Enabled: ["Enabled", "Disabled"], Disabled: ["Enabled", "Disabled"] };
+function syncSwitchLabels() {
+  document.querySelectorAll("label input[type=checkbox]").forEach(inp => {
+    const label = inp.closest("label"); if (!label) return;
+    for (const n of label.childNodes) {
+      if (n.nodeType !== 3) continue;
+      const w = n.textContent.trim(), pair = SW_WORDS[w]; if (!pair) continue;
+      const want = inp.checked ? pair[0] : pair[1];
+      if (w !== want) n.textContent = " " + want;
+    }
+  });
+}
+document.addEventListener("change", e => { if (e.target && e.target.type === "checkbox") syncSwitchLabels(); });
+document.addEventListener("DOMContentLoaded", () => {
+  syncSwitchLabels();
+  let t = null; new MutationObserver(() => { clearTimeout(t); t = setTimeout(syncSwitchLabels, 80); }).observe(document.body, { childList: true, subtree: true });
+});

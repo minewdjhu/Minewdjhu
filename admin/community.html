@@ -32,7 +32,7 @@ async function render() {
       : `<label>${esc(s.label)}<input type="number" data-k="${k}" value="${v}" min="${s.min}" max="${s.max}" step="any"></label>`; };
   c.innerHTML = `
     <h2 style="margin-top:0">Community &amp; limits</h2>
-    <p class="subtitle">Everything the Update 6 features let you tune. Changes apply within about 15 seconds. The wallet transfer fee is <strong>${CFG.transfer_fee_pct}%</strong>, so the casino-room rake, duel cut and group exit fee can never be lower than that. Right now they are
+    <p class="subtitle">Everything the community features let you tune. Changes apply within about 15 seconds. The wallet transfer fee is <strong>${CFG.transfer_fee_pct}%</strong>, so the casino-room rake, duel cut and group exit fee can never be lower than that. Right now they are
       <strong>${CFG.effective.room_rake_pct}%</strong>, <strong>${CFG.effective.duel_cut_pct}%</strong> and <strong>${CFG.effective.group_exit_fee_pct}%</strong>.</p>
     <div id="msg" class="alert hidden"></div>
     ${SECTIONS.map(([title, keys]) => `<div class="card"><h3 style="margin-top:0">${title}</h3><div class="form-grid">${keys.map(field).join("")}</div></div>`).join("")}

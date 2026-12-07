@@ -75,16 +75,6 @@ async function render() {
       <div class="stat-tile"><div class="label">Over capacity rule</div><div class="value">${e.bank.over_capacity_rule}</div></div>
     </div>
 
-    <h2>💸 MWD removed from the economy (Update 6 sinks)</h2>
-    <p class="subtitle">Running totals since the update was installed. Money players spend on these never comes back, which helps balance the faucets (daily bonus, quests, interest).</p>
-    <div class="grid cols-3">
-      ${e.sinks.removed.map(x => `<div class="stat-tile"><div class="label">${esc(x.label)}</div><div class="value">${money(x.total)}</div></div>`).join("")}
-      <div class="stat-tile"><div class="label">Total removed</div><div class="value">${money(e.sinks.removed_total)}</div></div>
-      ${e.sinks.created.map(x => `<div class="stat-tile"><div class="label">${esc(x.label)}</div><div class="value">${money(x.total)}</div></div>`).join("")}
-    </div>
-    <h3>Bank vault tiers</h3>
-    <div class="chip-row">${Object.entries(e.sinks.bank_tiers).sort((a, b) => a[0] - b[0]).map(([cap, n]) => `<span class="badge-pill">${money(cap)} capacity: ${n} player${n === 1 ? "" : "s"}</span>`).join("")}</div>
-
     <h2>World state</h2>
     <form class="stacked" id="ws-form" style="max-width:520px;">
       <label>Season<input type="text" id="ws-season"></label>
