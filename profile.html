@@ -112,7 +112,7 @@ async function render() {
     </div>
 
     ${isOwn ? `<p class="subtitle" style="margin-top:1rem;"><a href="account.html">Account settings, Discord linking &amp; customization →</a></p>
-      <div class="chip-row" style="margin-bottom:.6rem">${[["wallet.html", "👛 Wallet"], ["bank.html", "🏦 Bank"], ["shop.html", "🛍️ Shop"], ["groups.html", "🤝 Groups"], ["quests.html", "🎯 Quests"], ["arcade.html", "🕹️ Arcade"], ["predictions.html", "🔮 Predictions"], ["events.html", "🎉 Events"], ["leaderboard.html", "🏆 Leaderboard"], ["notifications.html", "🔔 Alerts"], ["account.html", "⚙️ Account"]].map(([h, l]) => `<a class="btn small secondary" href="${h}">${l}</a>`).join("")}</div>` : ""}
+      <div class="chip-row" style="margin-bottom:.6rem">${[["wallet.html", "👛 Wallet"], ["bank.html", "🏦 Bank"], ["shop.html", "🛍️ Shop"], ["groups.html", "🤝 Groups"], ["customise.html", "🎨 Customise"], ["badges.html", "🎖️ Badges"], ["records.html", "🏅 Records"], ["quests.html", "🎯 Quests"], ["arcade.html", "🕹️ Arcade"], ["predictions.html", "🔮 Predictions"], ["events.html", "🎉 Events"], ["leaderboard.html", "🏆 Leaderboard"], ["notifications.html", "🔔 Alerts"], ["account.html", "⚙️ Account"]].map(([h, l]) => `<a class="btn small secondary" href="${h}">${l}</a>`).join("")}</div>` : ""}
 
     ${X.networth_history && X.networth_history.length > 1 ? `<h2>📈 Net worth history</h2>
       <canvas id="nw-chart" class="chart-box" width="900" height="260"></canvas>

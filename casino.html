@@ -13,7 +13,7 @@
   <p class="lede">Blackjack, scratch cards, slots and roulette, played with your <strong>wallet balance only</strong>. It's all MWD, it's all for fun, and every round is logged. Your bank and your shares are never touched.</p>
   <div id="status" class="grid cols-3"></div>
   <div id="error" class="alert error hidden"></div>
-  <div class="casino-split"><div class="tabs" id="tabs"></div><div class="rooms-band" id="rooms-band"></div></div>
+  <div class="casino-split"><div class="rooms-band" id="rooms-band"></div><div class="tabs" id="tabs"></div></div>
 
   <section id="tab-blackjack">
     <div class="card"><h3 style="margin-top:0;">Blackjack</h3>
@@ -125,7 +125,7 @@ const say = (id, html) => document.getElementById(id).innerHTML = html;
 const net = n => `<span class="${n >= 0 ? "pct-up" : "pct-down"}">${n >= 0 ? "+" : ""}${money(n)} MWD</span>`;
 
 function drawTabs() {
-  document.getElementById("rooms-band").innerHTML = `<span class="cap">Head to head</span><button class="${tab === "rooms" ? "active" : ""}" onclick="setTab('rooms')">🃏 Rooms &middot; 2 players</button>`;
+  document.getElementById("rooms-band").innerHTML = `<span class="cap">Head to head</span><button class="${tab === "rooms" ? "active" : ""}" onclick="setTab('rooms')">🃏 Rooms &middot; 2 players</button><span class="mini">Play another player, with spectators and live chat</span><span class="cap" style="margin-left:auto">Solo games below</span>`;
   document.getElementById("tabs").innerHTML = TABS.filter(([k]) => k !== "rooms").map(([k, l]) => {
     const off = state && k !== "odds" && k !== "rooms" && !(state.config.games[k] && state.config.enabled);
     return `<button class="${k === tab ? "active" : ""}" onclick="setTab('${k}')">${l}${off ? " (closed)" : ""}</button>`;

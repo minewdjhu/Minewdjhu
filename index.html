@@ -13,7 +13,7 @@
 <div id="nav"></div>
 <main class="page">
   <section class="hero">
-    <h1>Welcome to <span class="grad-text">Minewdjhu</span></h1>
+    <h1>Welcome to <span class="grad-text" data-gamename>Minewdjhu Stocks</span></h1>
     <p class="lede">A made-up economy for a real community, with no real money anywhere. Trade stocks and creator coins, team up in trader groups, challenge friends to duels, play the casino and the arcade, climb the leaderboard and make your profile your own. Everything works whether or not anyone else is online right now.</p>
     <div class="chip-row">
       <a class="btn" href="markets.html">Explore markets</a>
@@ -21,7 +21,7 @@
     </div>
     <div class="quick-links">
       <a href="markets.html">📈 Markets</a><a href="bank.html">🏦 Bank</a><a href="casino.html">🎰 Casino</a><a href="predictions.html">🔮 Predictions</a>
-      <a href="wallet.html">👛 Wallet</a><a href="shop.html">🛍️ Shop</a><a href="groups.html">🤝 Groups</a><a href="events.html">🎉 Events</a><a href="players.html">👥 Players &amp; bots</a><a href="leaderboard.html">🏆 Leaderboard</a>
+      <a href="wallet.html">👛 Wallet</a><a href="shop.html">🛍️ Shop</a><a href="groups.html">🤝 Groups</a><a href="customise.html">🎨 Customise</a><a href="badges.html">🎖️ Badges</a><a href="records.html">🏅 Records</a><a href="events.html">🎉 Events</a><a href="players.html">👥 Players &amp; bots</a><a href="leaderboard.html">🏆 Leaderboard</a>
     </div>
   </section>
 
@@ -42,13 +42,13 @@
 
   <div id="world-mood" class="card hidden"></div>
 
-  <h2>📊 Biggest movers right now</h2>
+  <h2 class="foldable">📊 Biggest movers right now</h2>
   <ul id="movers" class="mover-list"><li>Loading…</li></ul>
 
-  <h2>⚡ Live trades</h2>
+  <h2 class="foldable">⚡ Live trades</h2>
   <div id="live-trades" class="card"><span class="small-text">Loading…</span></div>
 
-  <h2>📰 Latest news</h2>
+  <h2 class="foldable">📰 Latest news</h2>
   <div id="news-preview" class="grid cols-3"></div>
 </main>
 <footer class="site-footer"><div class="footer-inner">
@@ -158,7 +158,7 @@ async function loadChecklist() {
       <div class="mini" style="margin-top:.5rem">${c.all_done ? (c.claimable ? "All done! Collect your welcome badge" + (c.reward > 0 ? ` and ${money(c.reward)} MWD.` : ".") : `All done! Your reward unlocks when your account is a day old (about ${c.hours_left} h). Come back tomorrow!`)
         : "Finish all four for a welcome badge" + (c.reward > 0 ? ` and a little MWD (${money(c.reward)}).` : ".")}</div>
       ${c.claimable ? `<button class="btn" style="margin-top:.5rem" id="cl-claim">🎉 Collect reward</button>` : ""}`;
-    box.classList.remove("hidden");
+    box.classList.remove("hidden"); Fold.card(box, "checklist");
     const b = document.getElementById("cl-claim");
     if (b) b.onclick = async () => { try { await Api.post("/api/checklist/claim"); box.classList.add("hidden"); refreshBalance(); } catch (e) { alert(e.message); } };
   } catch (e) { /* optional */ }
@@ -171,7 +171,7 @@ async function loadChallenge() {
     const me = ch.board.findIndex(r => r.me), left = Math.max(0, new Date(ch.resets_at + "Z") - Date.now());
     box.innerHTML = `<div class="row-between"><strong>🏅 Weekly friend challenge</strong><a href="friends.html">See all →</a></div>
       <div style="margin-top:.4rem">You're <strong>#${me + 1}</strong> of ${ch.board.length} among your friends this week (<span class="${ch.board[me].growth >= 0 ? "pos" : "neg"}">${ch.board[me].growth >= 0 ? "+" : ""}${ch.board[me].growth.toFixed(2)}%</span>). Leader: <strong>${esc(ch.board[0].name)}</strong>. Resets in ${Math.floor(left / 86400000)}d ${Math.floor(left % 86400000 / 3600000)}h.</div>`;
-    box.classList.remove("hidden");
+    box.classList.remove("hidden"); Fold.card(box, "challenge");
   } catch (e) { /* optional */ }
 }
 if (Auth.isLoggedIn() && !Auth.isAdmin()) { loadChecklist(); loadChallenge(); }

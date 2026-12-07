@@ -11,7 +11,7 @@
 <main class="page">
   <h1>Account settings</h1>
 
-  <h2>Appearance &amp; app</h2>
+  <h2 class="foldable">Appearance &amp; app</h2>
   <div class="card">
     <div class="opt-row"><div><strong>Colour mode</strong><div class="mini">Dark is the classic look. "Match my device" follows your phone or computer.</div></div>
       <select id="pref-mode" style="max-width:190px"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Match my device</option></select></div>
@@ -22,16 +22,18 @@
     <div class="opt-row"><div><strong>Show emojis in the top menu</strong><div class="mini">Puts an emoji next to every menu link (📈 Markets, 🎰 Casino…). Switch it off for plain text on all of them.</div></div>
       <label><input type="checkbox" id="pref-emoji"></label></div>
     <div class="opt-row"><div><strong>Name of the game</strong><div class="mini">Shows "Minewdjhu" or "Minewdjhu Stocks" in the menu and on the browser tab. Only changes what you see.</div></div>
-      <select id="pref-title" style="max-width:190px"><option value="plain">Minewdjhu</option><option value="stocks">Minewdjhu Stocks</option></select></div>
+      <select id="pref-title" style="max-width:190px"><option value="stocks">Minewdjhu Stocks</option><option value="plain">Minewdjhu</option></select></div>
     <div class="opt-row"><div><strong>Page descriptions</strong><div class="mini">The intro text under page titles. "Until I dismiss them" shows each once with a Got it button, then folds it into a small ⓘ you can tap to read it again.</div></div>
       <span class="chip-row"><select id="pref-tips" style="max-width:210px"><option value="smart">Until I dismiss them</option><option value="always">Always show</option><option value="hidden">Keep hidden (ⓘ)</option></select><button class="btn small secondary" id="tips-reset" type="button">Show them all again</button></span></div>
     <div class="opt-row" style="align-items:flex-start"><div><strong>Bottom tab bar shortcuts</strong><div class="mini">Pick the five pages on the bar along the bottom of your phone. Saved to your account.</div></div>
       <div style="min-width:240px"><div id="tab-slots" class="chip-row"></div><div class="chip-row" style="margin-top:.5rem"><button class="btn small" id="tabs-save" type="button">Save shortcuts</button><button class="btn small secondary" id="tabs-reset" type="button">Reset</button></div><div class="mini" id="tabs-msg"></div></div></div>
+    <div class="opt-row"><div><strong>🔄 Refresh app</strong><div class="mini">Not seeing the latest update, or something looks stuck? This clears anything your phone has stored for the app and reloads it fresh. You stay logged in.</div></div>
+      <button class="btn small" id="refresh-app" type="button">Refresh app</button></div>
     <div class="opt-row" id="install-row"><div><strong>📲 Recover app</strong><div class="mini" id="install-note">Deleted the app from your phone by accident? Press this to get it back on your home screen. It opens full screen like an app, no app store needed. (An app icon you pick in the Shop is applied when you reinstall.)</div><div id="install-hint"></div></div>
       <button class="btn small" id="install-btn-account">Recover app</button></div>
   </div>
 
-  <h2>Profile</h2>
+  <h2 class="foldable">Profile</h2>
   <div id="custom-error" class="alert error hidden"></div>
   <form class="stacked" id="custom-form">
     <label>Display name<input type="text" id="display_name" maxlength="40"></label>
@@ -42,10 +44,10 @@
     <button class="btn" type="submit">Save</button>
   </form>
 
-  <h2>Discord linking</h2>
+  <h2 class="foldable">Discord linking</h2>
   <div id="discord-section">Loading…</div>
 
-  <h2>Change username</h2>
+  <h2 class="foldable">Change username</h2>
   <div id="name-error" class="alert error hidden"></div>
   <div id="name-success" class="alert success hidden"></div>
   <p class="small-text" id="name-note">Your MWD, holdings and badges all stay with you. You need your PIN, and there's a waiting period between changes.</p>
@@ -55,7 +57,7 @@
     <button class="btn secondary" type="submit">Change username</button>
   </form>
 
-  <h2>Change PIN</h2>
+  <h2 class="foldable">Change PIN</h2>
   <div id="pin-error" class="alert error hidden"></div>
   <div id="pin-success" class="alert success hidden"></div>
   <form class="stacked" id="pin-form">
@@ -112,6 +114,17 @@ document.getElementById("custom-form").addEventListener("submit", async (e) => {
   document.getElementById("tabs-reset").onclick = () => { cur = [...DEFAULT_TABS]; draw(); document.getElementById("tabs-save").click(); };
 })();
 
+// --- Refresh app: forget cached files and service workers, then reload with a fresh copy of everything ---
+document.getElementById("refresh-app").onclick = async () => {
+  const b = document.getElementById("refresh-app"); b.disabled = true; b.textContent = "Refreshing…";
+  try {
+    if ("serviceWorker" in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    ["mwd_cx_at"].forEach(k => localStorage.removeItem(k));            // forces the account's look to be fetched again
+  } catch (e) { /* carry on and reload anyway */ }
+  location.href = location.pathname + "?fresh=" + Date.now();
+};
+
 // --- appearance preferences are stored on this device and apply straight away ---
 (function prefs() {
   const p = Prefs.get();
@@ -120,7 +133,7 @@ document.getElementById("custom-form").addEventListener("submit", async (e) => {
   const emo = document.getElementById("pref-emoji"), ttl = document.getElementById("pref-title"), tps = document.getElementById("pref-tips");
   emo.checked = !!p.emoji; ttl.value = p.title; tps.value = p.tips;
   emo.onchange = () => { Prefs.set({ emoji: emo.checked }); renderNav(); };
-  ttl.onchange = () => { Prefs.set({ title: ttl.value }); renderNav(); document.title = document.title.replace(/Minewdjhu( Stocks)?/, ttl.value === "stocks" ? "Minewdjhu Stocks" : "Minewdjhu"); };
+  ttl.onchange = () => { Prefs.set({ title: ttl.value, titleSet: true }); renderNav(); document.title = document.title.replace(/Minewdjhu( Stocks)?/, ttl.value === "stocks" ? "Minewdjhu Stocks" : "Minewdjhu"); };
   tps.onchange = () => { Prefs.set({ tips: tps.value }); };
   document.getElementById("tips-reset").onclick = () => { Tips.reset(); Prefs.set({ tips: "smart" }); tps.value = "smart"; alert("Done. Page descriptions will show again until you dismiss them."); };
   mode.onchange = () => Prefs.set({ mode: mode.value });

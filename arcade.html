@@ -66,11 +66,10 @@
     </div>
 
     <div class="card">
-      <h3>🏃 OOGA Run / 👾 DONG Dodger</h3>
-      <p class="subtitle">Quick reflex mini-games, press the button as many times as you can in 5 seconds!</p>
+      <h3>👾 DONG Dodger</h3>
+      <p class="subtitle">A quick reflex mini-game: press the button as many times as you can in 5 seconds!</p>
       <div id="reflex-area">
-        <button class="btn" onclick="startReflex('ooga_run')">Play OOGA Run</button>
-        <button class="btn secondary" onclick="startReflex('dong_dodger')">Play DONG Dodger</button>
+        <button class="btn" onclick="startReflex('dong_dodger')">Play DONG Dodger</button>
         <div id="reflex-game" style="margin-top:1rem;"></div>
       </div>
     </div>
@@ -96,7 +95,9 @@ async function loadSummary() {
     const s = await Api.get("/api/arcade/summary");
     const bar = document.getElementById("summary-bar");
     bar.classList.remove("hidden");
-    bar.innerHTML = s.reward_cap === null ? `Earned today: <strong>${money(s.reward_today)}</strong> &middot; no daily earnings limit right now` : `Earned today: <strong>${money(s.reward_today)}</strong> / ${money(s.reward_cap)} daily cap${Number(s.reward_today) >= Number(s.reward_cap) ? " &middot; <strong>cap reached, rewards resume tomorrow</strong>" : ""}`;
+    bar.innerHTML = s.reward_cap === null || s.reward_cap === undefined
+      ? `Earned today: <strong>${money(s.reward_today)}</strong> &middot; no daily limit`
+      : `Earned today: <strong>${money(s.reward_today)}</strong> / ${money(s.reward_cap)} daily cap${Number(s.reward_today) >= Number(s.reward_cap) ? " &middot; <strong>cap reached, resets tomorrow</strong>" : ""}`;
   } catch (e) { /* ignore */ }
 }
 loadSummary();
@@ -265,7 +266,7 @@ function startReflex(game) {
   }, 100);
 }
 async function submitReflex(game, score) {
-  const path = game === "ooga_run" ? "/api/arcade/ooga-run/report" : "/api/arcade/dong-dodger/report";
+  const path = "/api/arcade/dong-dodger/report";
   try {
     const r = await Api.post(path, { score });
     document.getElementById("reflex-game").innerHTML += `<div class="alert success" style="margin-top:0.6rem;">Final score ${score}. ${earned(r.reward)}</div>`;
